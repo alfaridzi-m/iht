@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMKG Maritim — Sistem Ingesti & Buletin Cuaca Perairan</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- html2canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- jsPDF & AutoTable -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <!-- Font Awesome (digunakan sangat selektif untuk indikator arah & aksi teknis) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Tipografi Teknis: IBM Plex Sans & IBM Plex Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"IBM Plex Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['"IBM Plex Mono"', 'monospace'],
+                        serif: ['"Times New Roman"', 'Times', 'Georgia', 'serif'],
+                    },
+                    colors: {
+                        ink: {
+                            950: '#090D14',
+                            900: '#0F1622',
+                            850: '#151E2E',
+                            800: '#1C273B',
+                            700: '#2A3952',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+        .tnum {
+            font-variant-numeric: tabular-nums;
+        }
+        /* Scrollbar tipis bergaya workstation */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #334155;
+        }
+
+        /* Meteogram Grid */
+        .meteogram-table th,
+        .meteogram-table td {
+            border-right: 1px solid #e2e8f0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .dark .meteogram-table th,
+        .dark .meteogram-table td {
+            border-right: 1px solid #1e293b;
+            border-bottom: 1px solid #1e293b;
+        }
+
+        /* Swiss Editorial Poster Infographic (Fixed 860px untuk rasio cetak/sosmed tajam) */
+        .editorial-poster {
+            width: 860px;
+            background-color: #F6F5F0;
+            color: #0B1526;
+            border: 2px solid #0B1526;
+        }
+
+        /* Kertas Dokumen Naskah Dinas A4 */
+        .a4-document {
+            width: 820px;
+            min-height: 1120px;
+            background: #ffffff;
+            color: #000000;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+        }
+        .dinas-table th,
+        .dinas-table td {
+            border: 1px solid #111827;
+            padding: 4px 6px;
+            font-size: 11px;
+        }
+        .dinas-table th {
+            background-color: #f3f4f6;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body class="bg-[#F1F3F5] text-slate-900 dark:bg-ink-950 dark:text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-blue-600 selection:text-white">
+
+    <!-- ========================================================= -->
+    <!-- TOP OPERATIONAL MASTHEAD                                  -->
+    <!-- ========================================================= -->
+    <header class="sticky top-0 z-40 bg-ink-900 text-slate-100 border-b border-slate-800">
+        <div class="max-w-[1400px] mx-auto px-4 sm:px-6">
+            <div class="flex flex-wrap items-center justify-between min-h-[3.25rem] py-2 gap-3">
+                <!-- Station Identity -->
+                <div class="flex items-center gap-3">
+                    <div class="px-2 py-0.5 bg-amber-500 text-ink-950 font-mono font-bold text-xs tracking-tight" id="nav-doc-code">
+                        P.AA.03
+                    </div>
+                    <div class="h-4 w-px bg-slate-700 hidden sm:block"></div>
+                    <div class="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5">
+                        <span class="font-bold text-xs sm:text-sm tracking-wide uppercase">Sistem Prakiraan Cuaca Maritim</span>
+                        <span class="text-[11px] font-mono text-slate-400 truncate max-w-[240px] md:max-w-md" id="nav-station-name">STASIUN METEOROLOGI KELAS II MARITIM BITUNG</span>
+                    </div>
+                </div>
+
+                <!-- Utilitarian Controls -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button onclick="toggleFeedPanel()" id="btn-toggle-feeder" class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-mono font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors">
+                        <span id="feeder-status-dot" class="w-2 h-2 bg-emerald-400 inline-block"></span>
+                        <span>JSON INGEST</span>
+                        <i id="feeder-chevron" class="fa-solid fa-chevron-up text-[10px] text-slate-400"></i>
+                    </button>
+
+                    <div class="h-4 w-px bg-slate-700 mx-1 hidden sm:block"></div>
+
+                    <button onclick="openExportStudio('infographic')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-white text-ink-950 transition-colors">
+                        <i class="fa-solid fa-table-cells-large text-[11px]"></i>
+                        <span>Poster Infografis (PNG)</span>
+                    </button>
+
+                    <button onclick="openExportStudio('pdf')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors">
+                        <i class="fa-regular fa-file-pdf text-[11px]"></i>
+                        <span>Buletin Dinas (PDF)</span>
+                    </button>
+
+                    <button onclick="toggleTheme()" class="px-2.5 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors" title="Mode Siang / Malam">
+                        <i id="theme-icon" class="fa-solid fa-moon"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- ========================================================= -->
+    <!-- MAIN WORKSPACE                                            -->
+    <!-- ========================================================= -->
+    <main class="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        <!-- 1. CONSOLE INGESTI DATA JSON (FEEDING WORKBENCH) -->
+        <section id="feeding-panel" class="bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800">
+            <!-- Console Bar -->
+            <div class="px-4 py-2.5 bg-slate-100 dark:bg-ink-850 border-b border-slate-300 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="font-mono text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">01 // JSON Payload Ingestion</span>
+                    <span class="text-xs text-slate-500 dark:text-slate-400 hidden md:inline">— Tempel payload prakiraan maritim lalu klik Terapkan Payload atau tekan <kbd class="px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700">Ctrl+Enter</kbd></span>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <span id="last-applied-badge" class="font-mono text-[11px] text-slate-600 dark:text-slate-400 tnum">
+                        STATUS: DEFAULT PAYLOAD LOADED
+                    </span>
+                    <button onclick="toggleFeedPanel()" class="text-slate-500 hover:text-slate-900 dark:hover:text-white text-xs px-1.5 py-0.5" title="Sembunyikan Panel">
+                        [TUTUP]
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 space-y-3">
+                <!-- Action Strip -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-colors">
+                            <i class="fa-solid fa-upload text-[10px]"></i>
+                            <span>Muat File .json</span>
+                            <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" onchange="handleFileUpload(event)">
+                        </label>
+
+                        <button onclick="beautifyJSON()" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-colors">
+                            Format Indentasi
+                        </button>
+
+                        <button onclick="resetDefaultJSON()" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-colors">
+                            Muat Ulang Sampel Sitaro
+                        </button>
+
+                        <button onclick="copyJSONText()" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-colors">
+                            Salin
+                        </button>
+
+                        <button onclick="clearJSONEditor()" class="px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 border border-transparent hover:border-red-300 dark:hover:border-red-900 transition-colors">
+                            Kosongkan
+                        </button>
+                    </div>
+
+                    <!-- Validator Readout -->
+                    <div id="json-live-status" class="font-mono text-[11px] font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                        VALID JSON
+                    </div>
+                </div>
+
+                <!-- Raw Monospace Editor -->
+                <div class="relative border border-slate-300 dark:border-slate-700 bg-[#0D1117]">
+                    <textarea
+                        id="json-input"
+                        rows="9"
+                        spellcheck="false"
+                        oninput="validateJSONLive()"
+                        placeholder='{"code": "P.AA.03", "name": "...", "forecast_day1": [...], "forecast_day2-4": [...]}'
+                        class="w-full font-mono text-xs text-slate-200 bg-transparent p-3.5 focus:outline-none focus:ring-1 focus:ring-blue-500 leading-relaxed resize-y"
+                    ></textarea>
+                    <div class="px-3 py-1 bg-[#161B22] border-t border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400 tnum">
+                        <span id="json-line-info">SCHEMA: code, name, no_surat, forecast_day1[], forecast_day2-4[]</span>
+                        <span id="json-char-count">0 B</span>
+                    </div>
+                </div>
+
+                <!-- Error Box -->
+                <div id="json-error-box" class="hidden p-3 bg-red-50 dark:bg-red-950/40 border-l-4 border-red-600 text-red-900 dark:text-red-200 text-xs">
+                    <div class="font-bold uppercase font-mono text-[11px]">JSON Parse / Schema Error</div>
+                    <div id="json-error-message" class="font-mono mt-1 break-all"></div>
+                </div>
+
+                <!-- Primary Apply Action -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                        Perubahan pada editor baru akan merender ulang grafik, meteogram, dan dokumen ekspor setelah tombol Apply ditekan.
+                    </div>
+                    <button
+                        onclick="applyJSONData(true)"
+                        class="w-full sm:w-auto px-6 py-2.5 bg-ink-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white font-mono font-semibold text-xs uppercase tracking-wider border border-ink-950 dark:border-blue-400 transition-colors cursor-pointer"
+                    >
+                        Apply / Terapkan Payload JSON &rarr;
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. SYNOPTIC DOCUMENT HEADER STRIP (METADATA) -->
+        <section class="bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800">
+            <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+                <!-- Area & Station Identification -->
+                <div class="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
+                            <span>WILAYAH PERAIRAN</span>
+                            <span>/</span>
+                            <span id="meta-code" class="font-bold text-slate-900 dark:text-amber-400">P.AA.03</span>
+                            <span>/</span>
+                            <span id="meta-no-surat" class="text-slate-700 dark:text-slate-300">ME.01.02/WP/1442/BTG/XII/2026</span>
+                        </div>
+                        <h1 id="meta-name" class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white mt-1">
+                            Perairan Kep. Sitaro
+                        </h1>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                        <div id="meta-station" class="font-bold text-slate-900 dark:text-slate-200 uppercase tracking-wide">
+                            STASIUN METEOROLOGI KELAS II MARITIM BITUNG
+                        </div>
+                        <div id="meta-address">Jalan S.H. Sarundajang, Wangurer Barat, Madidir, Kota Bitung, Sulawesi Utara 95541</div>
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            <span id="meta-telp">Telp./WA. : +62-821-4363-0438</span>
+                            <span>&bull;</span>
+                            <span id="meta-email">stamar.bitung@bmkg.go.id</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Structured Bulletin Timestamps & Forecaster -->
+                <div class="lg:col-span-5 grid grid-cols-2 divide-x divide-y divide-slate-200 dark:divide-slate-800 text-xs tnum">
+                    <div class="p-3.5 col-span-2 bg-slate-50/70 dark:bg-ink-850/50 flex items-center justify-between">
+                        <span class="font-mono text-[11px] uppercase text-slate-500 dark:text-slate-400">Prakirawan Dinas</span>
+                        <span id="meta-forecaster" class="font-bold text-sm text-slate-900 dark:text-white">Maria Hutagalung</span>
+                    </div>
+                    <div class="p-3.5">
+                        <div class="font-mono text-[10px] uppercase text-slate-500 dark:text-slate-400">Dikeluarkan (Issued)</div>
+                        <div id="meta-issued" class="font-mono font-semibold text-slate-900 dark:text-slate-200 mt-1">2026-12-18 12:00 UTC</div>
+                    </div>
+                    <div class="p-3.5">
+                        <div class="font-mono text-[10px] uppercase text-slate-500 dark:text-slate-400">Status Buletin</div>
+                        <div class="font-mono font-semibold text-emerald-700 dark:text-emerald-400 mt-1">OPERASIONAL AKTIF</div>
+                    </div>
+                    <div class="p-3.5">
+                        <div class="font-mono text-[10px] uppercase text-slate-500 dark:text-slate-400">Mulai Berlaku (Valid From)</div>
+                        <div id="meta-valid-from" class="font-mono font-semibold text-slate-900 dark:text-slate-100 mt-1">2026-12-19 00:00 UTC</div>
+                    </div>
+                    <div class="p-3.5">
+                        <div class="font-mono text-[10px] uppercase text-slate-500 dark:text-slate-400">Berakhir (Valid To)</div>
+                        <div id="meta-valid-to" class="font-mono font-semibold text-slate-900 dark:text-slate-100 mt-1">2026-12-22 00:00 UTC</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. PERIOD SELECTOR BAR & INSTRUMENT TELEMETRY CLUSTER -->
+        <section class="space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <!-- Sharp Segmented Control -->
+                <div class="inline-flex border border-slate-300 dark:border-slate-700 bg-white dark:bg-ink-900 divide-x divide-slate-300 dark:divide-slate-700 overflow-x-auto">
+                    <button onclick="switchPeriodTab('day1')" id="tab-day1" class="px-4 py-2 text-xs font-mono uppercase tracking-wider transition-colors bg-ink-900 text-white dark:bg-slate-100 dark:text-ink-950 font-bold whitespace-nowrap">
+                        HARI I &middot; PER JAM [<span id="count-day1">24</span>]
+                    </button>
+                    <button onclick="switchPeriodTab('day2_4')" id="tab-day2_4" class="px-4 py-2 text-xs font-mono uppercase tracking-wider transition-colors text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap">
+                        HARI II–IV &middot; PER 3 JAM [<span id="count-day2_4">17</span>]
+                    </button>
+                    <button onclick="switchPeriodTab('all')" id="tab-all" class="px-4 py-2 text-xs font-mono uppercase tracking-wider transition-colors text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap">
+                        GABUNGAN [<span id="count-all">41</span>]
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-between sm:justify-end gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <span id="active-period-label">JENDELA AKTIF: HARI I (24 TITIK WAKTU)</span>
+                </div>
+            </div>
+
+            <!-- 4-Column Instrument Telemetry Readout (1px Hairline Grid, Zero Fluff) -->
+            <div class="bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 tnum">
+                <!-- Readout 1: Significant Wave Height -->
+                <div class="p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Tinggi Gelombang Maks (Hs)</span>
+                        <span id="kpi-wave-badge" class="px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase border">SEDANG</span>
+                    </div>
+                    <div class="my-2 flex items-baseline gap-1.5">
+                        <span id="kpi-wave-max" class="text-3xl font-mono font-bold text-slate-950 dark:text-white">2.1</span>
+                        <span class="text-xs font-mono text-slate-500">m</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <span>Minimum: <strong id="kpi-wave-min" class="text-slate-800 dark:text-slate-200">1.5 m</strong></span>
+                        <span>Ambang Waspada: 1.25 m</span>
+                    </div>
+                </div>
+
+                <!-- Readout 2: Surface Wind & Gust -->
+                <div class="p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Angin Permukaan / Gust</span>
+                        <span class="font-mono text-[10px] text-slate-400">KNOTS</span>
+                    </div>
+                    <div class="my-2 flex items-baseline gap-1.5">
+                        <span id="kpi-wind-max" class="text-3xl font-mono font-bold text-slate-950 dark:text-white">11</span>
+                        <span class="text-sm font-mono text-slate-400">/</span>
+                        <span id="kpi-gust-max" class="text-2xl font-mono font-bold text-red-600 dark:text-red-400">26</span>
+                        <span class="text-xs font-mono text-slate-500">kt</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <span>Arah Dominan (Dari):</span>
+                        <strong id="kpi-wind-dir" class="text-slate-900 dark:text-slate-200">Timur Laut</strong>
+                    </div>
+                </div>
+
+                <!-- Readout 3: Surface Current -->
+                <div class="p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Kecepatan Arus Maks</span>
+                        <span class="font-mono text-[10px] text-slate-400">M/DETIK</span>
+                    </div>
+                    <div class="my-2 flex items-baseline gap-1.5">
+                        <span id="kpi-current-max" class="text-3xl font-mono font-bold text-slate-950 dark:text-white">1.02</span>
+                        <span class="text-xs font-mono text-slate-500">m/s</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <span>Vektor Menuju:</span>
+                        <strong id="kpi-current-dir" class="text-slate-900 dark:text-slate-200">Selatan</strong>
+                    </div>
+                </div>
+
+                <!-- Readout 4: Air Temp & Humidity -->
+                <div class="p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Suhu Udara & RH</span>
+                        <span class="font-mono text-[10px] text-slate-400">TERMAL</span>
+                    </div>
+                    <div class="my-2 flex items-baseline gap-1.5">
+                        <span id="kpi-temp-range" class="text-3xl font-mono font-bold text-slate-950 dark:text-white">27–29</span>
+                        <span class="text-xs font-mono text-slate-500">°C</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <span>Kelembapan Relatif:</span>
+                        <strong id="kpi-rh-range" class="text-slate-900 dark:text-slate-200">79% – 85%</strong>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. MATRIKS METEOGRAM SINOPTIK (PENGGANTI KARTU SCROLL GENERIK) -->
+        <section class="bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800">
+            <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-ink-850">
+                <div class="flex items-center gap-2">
+                    <span class="font-mono text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">02 // Matriks Meteogram Sinoptik</span>
+                    <span class="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">— Pembacaan berurutan waktu, kondisi cuaca, vektor angin, dan tinggi gelombang</span>
+                </div>
+                <div class="flex items-center gap-3 text-[11px] font-mono">
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 bg-emerald-500/25 border border-emerald-600 inline-block"></span> &lt;1.25m</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 bg-amber-500/25 border border-amber-600 inline-block"></span> 1.25–2.5m</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 bg-red-500/25 border border-red-600 inline-block"></span> &gt;2.5m</span>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-center border-collapse meteogram-table tnum text-xs">
+                    <tbody id="weather-meteogram">
+                        <!-- Rendered via JS: Sticky row headers + horizontal time columns -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 5. GRAFIK TELEMETRI PARAMETER MARITIM -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Grafik Utama: Gelombang Signifikan -->
+            <div class="lg:col-span-12 bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800">
+                <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-ink-850">
+                    <span class="font-mono text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        03A // Kurva Tinggi Gelombang Signifikan (Hs) & Ambang Keselamatan Pelayaran
+                    </span>
+                    <div class="flex flex-wrap items-center gap-4 text-[11px] font-mono text-slate-600 dark:text-slate-400">
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-blue-600 inline-block"></span> Hs (meter)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-0 border-t-2 border-dashed border-amber-600 inline-block"></span> Batas Sedang (1.25 m)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-0 border-t-2 border-dashed border-red-600 inline-block"></span> Batas Tinggi (2.50 m)</span>
+                    </div>
+                </div>
+                <div class="p-4">
+                    <div class="relative h-64 w-full">
+                        <canvas id="chartWaveCurrent"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik Angin vs Gust -->
+            <div class="lg:col-span-6 bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800">
+                <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-ink-850 flex items-center justify-between">
+                    <span class="font-mono text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        03B // Kecepatan Angin &amp; Gust (Knot)
+                    </span>
+                    <span class="font-mono text-[11px] text-slate-500">1 kt = 0.514 m/s</span>
+                </div>
+                <div class="p-4">
+                    <div class="relative h-60 w-full">
+                        <canvas id="chartWindGust"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik Suhu, RH & Arus -->
+            <div class="lg:col-span-6 bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800">
+                <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-ink-850 flex items-center justify-between">
+                    <span class="font-mono text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        03C // Suhu Udara (°C), Kelembapan (%) &amp; Laju Arus (m/s)
+                    </span>
+                    <span class="font-mono text-[11px] text-slate-500">MULTI-AXIS</span>
+                </div>
+                <div class="p-4">
+                    <div class="relative h-60 w-full">
+                        <canvas id="chartTempRh"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. TABEL LOG OBSERVASI / PRAKIRAAN NUMERIK -->
+        <section class="bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-800">
+            <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-ink-850 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <span class="font-mono text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        04 // Tabel Rincian Parameter Prakiraan Maritim
+                    </span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="filter-weather-select" onchange="renderTable()" class="bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-mono px-2.5 py-1.5 focus:outline-none focus:border-blue-600">
+                        <option value="ALL">SEMUA CUACA</option>
+                    </select>
+
+                    <input
+                        type="text"
+                        id="filter-search-input"
+                        oninput="renderTable()"
+                        placeholder="Filter jam / arah / cuaca..."
+                        class="w-full sm:w-52 bg-white dark:bg-ink-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-mono px-3 py-1.5 focus:outline-none focus:border-blue-600"
+                    >
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse tnum">
+                    <thead>
+                        <tr class="bg-slate-100 dark:bg-ink-850 text-[11px] font-mono font-bold uppercase text-slate-600 dark:text-slate-400 border-b border-slate-300 dark:border-slate-700">
+                            <th class="py-2.5 px-3.5 whitespace-nowrap">Waktu (UTC)</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap">Cuaca</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap text-right">Suhu</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap text-right">RH</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap">Arah Angin (Dari)</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap text-right">Angin / Gust</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap text-right">Gelombang (Hs)</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap">Kategori</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap">Arah Arus (Ke)</th>
+                            <th class="py-2.5 px-3.5 whitespace-nowrap text-right">Laju Arus</th>
+                        </tr>
+                    </thead>
+                    <tbody id="forecast-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                        <!-- Rendered via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="px-4 py-2.5 bg-slate-50 dark:bg-ink-850 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                <span id="table-showing-info">MENAMPILKAN 24 BARIS</span>
+                <span>KONVENSI VEKTOR: PANAH MENUNJUKKAN ARAH GERAK FLUIDA (FLOW VECTOR)</span>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL STUDIO EKSPOR: 2 DESAIN BERBEDA (EDITORIAL POSTER vs SURAT A4)  -->
+    <!-- ===================================================================== -->
+    <div id="export-studio-modal" class="fixed inset-0 z-50 hidden bg-black/80 flex flex-col">
+        <!-- Modal Top Toolbar -->
+        <div class="bg-ink-950 border-b border-slate-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-slate-100">
+            <div class="flex items-center gap-3">
+                <span class="font-mono text-xs font-bold uppercase tracking-wider px-2 py-0.5 bg-slate-800 border border-slate-700 text-slate-300">EXPORT STUDIO</span>
+                <span class="text-xs text-slate-400 hidden md:inline">Dua format publikasi berbeda: Poster Infografis Editorial (PNG) &amp; Naskah Buletin Dinas A4 (PDF)</span>
+            </div>
+
+            <!-- Switcher -->
+            <div class="inline-flex border border-slate-700 bg-ink-900 divide-x divide-slate-700">
+                <button onclick="switchStudioMode('infographic')" id="studio-tab-infographic" class="px-4 py-1.5 text-xs font-mono font-bold uppercase bg-white text-ink-950">
+                    01. Poster Infografis (PNG)
+                </button>
+                <button onclick="switchStudioMode('pdf')" id="studio-tab-pdf" class="px-4 py-1.5 text-xs font-mono uppercase text-slate-400 hover:text-white">
+                    02. Naskah Buletin A4 (PDF)
+                </button>
+            </div>
+
+            <!-- Export & Close -->
+            <div class="flex items-center gap-2">
+                <button id="btn-download-png" onclick="downloadInfographicPNG()" class="px-4 py-1.5 text-xs font-mono font-bold uppercase bg-emerald-500 hover:bg-emerald-400 text-ink-950 transition-colors">
+                    Unduh File .PNG
+                </button>
+                <button id="btn-download-pdf" onclick="downloadOfficialPDF()" class="hidden px-4 py-1.5 text-xs font-mono font-bold uppercase bg-amber-400 hover:bg-amber-300 text-ink-950 transition-colors">
+                    Unduh File .PDF
+                </button>
+                <button onclick="closeExportStudio()" class="px-3 py-1.5 text-xs font-mono bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white border border-slate-700 transition-colors">
+                    TUTUP [ESC]
+                </button>
+            </div>
+        </div>
+
+        <!-- Preview Viewport -->
+        <div class="flex-1 overflow-auto p-4 sm:p-8 flex justify-center items-start bg-[#161920]">
+
+            <!-- ========================================================= -->
+            <!-- TAMPILAN 1: SWISS EDITORIAL MARITIME INFOGRAPHIC POSTER   -->
+            <!-- ========================================================= -->
+            <div id="studio-view-infographic" class="my-auto">
+                <div id="infographic-capture-target" class="editorial-poster tnum shadow-2xl">
+                    <!-- Top Classification Strip -->
+                    <div class="bg-[#0B1526] text-[#F6F5F0] px-7 py-2.5 flex items-center justify-between text-[11px] font-mono uppercase tracking-widest">
+                        <span id="ig-station">STASIUN METEOROLOGI KELAS II MARITIM BITUNG</span>
+                        <span>BULETIN INFORMASI CUACA PELAYARAN</span>
+                    </div>
+
+                    <!-- Poster Masthead Grid -->
+                    <div class="grid grid-cols-12 border-b-2 border-[#0B1526]">
+                        <div class="col-span-8 p-7 border-r-2 border-[#0B1526]">
+                            <div class="flex items-center gap-2.5 font-mono text-xs font-bold uppercase">
+                                <span id="ig-code" class="px-2 py-0.5 bg-[#0B1526] text-[#F6F5F0]">P.AA.03</span>
+                                <span class="text-slate-600">WILAYAH PELAYANAN MARITIM</span>
+                            </div>
+                            <h1 id="ig-name" class="text-4xl font-bold tracking-tight text-[#0B1526] mt-2 leading-none">
+                                Perairan Kep. Sitaro
+                            </h1>
+                            <div class="mt-3 font-mono text-[11px] text-slate-600">
+                                REF DOKUMEN: <span id="ig-nosurat" class="font-semibold text-[#0B1526]">ME.01.02/WP/1442/BTG/XII/2026</span>
+                            </div>
+                        </div>
+                        <div class="col-span-4 p-7 bg-[#EAE8E0] flex flex-col justify-between">
+                            <div>
+                                <div class="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-600">MASA BERLAKU (UTC)</div>
+                                <div id="ig-validity" class="font-mono text-sm font-bold text-[#0B1526] mt-1 leading-snug">
+                                    19 Des 00:00 s/d 22 Des 00:00 UTC
+                                </div>
+                            </div>
+                            <div class="pt-3 border-t border-slate-400/70 flex items-center justify-between">
+                                <span class="font-mono text-[10px] uppercase text-slate-600">CUACA DOMINAN</span>
+                                <span id="ig-dom-weather" class="font-bold text-xs uppercase text-[#0B1526]">Berawan Tebal</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Primary Synoptic Numbers Strip (4 Bold Typographic Cells) -->
+                    <div class="grid grid-cols-4 border-b-2 border-[#0B1526] divide-x-2 divide-[#0B1526]">
+                        <div class="p-5 bg-white">
+                            <div class="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">GELOMBANG SIGNIFIKAN</div>
+                            <div id="ig-wave-range" class="text-2xl font-mono font-bold text-[#0B1526] mt-1.5">1.5 – 2.1 m</div>
+                            <div id="ig-wave-cat" class="inline-block mt-2 px-2 py-0.5 font-mono text-[10px] font-bold uppercase bg-amber-500 text-[#0B1526]">
+                                KATEGORI SEDANG
+                            </div>
+                        </div>
+                        <div class="p-5 bg-white">
+                            <div class="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">ANGIN &amp; GUST MAKS</div>
+                            <div id="ig-wind-val" class="text-2xl font-mono font-bold text-[#0B1526] mt-1.5">14 / 26 kt</div>
+                            <div id="ig-wind-dir" class="mt-2 font-mono text-[11px] font-semibold text-slate-700">
+                                DARI TIMUR LAUT
+                            </div>
+                        </div>
+                        <div class="p-5 bg-white">
+                            <div class="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">ARUS LAUT MAKS</div>
+                            <div id="ig-current-val" class="text-2xl font-mono font-bold text-[#0B1526] mt-1.5">1.22 m/s</div>
+                            <div id="ig-current-dir" class="mt-2 font-mono text-[11px] font-semibold text-slate-700">
+                                MENUJU SELATAN
+                            </div>
+                        </div>
+                        <div class="p-5 bg-white flex flex-col justify-between">
+                            <div class="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">SUHU &amp; KELEMBAPAN</div>
+                            <div id="ig-temp-rh" class="mt-1.5">
+                                <div class="text-2xl font-mono font-bold text-[#0B1526]">26–29°C</div>
+                                <div class="mt-2 font-mono text-[11px] font-semibold text-slate-700">RH 78% – 87%</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Matriks Keselamatan Jenis Kapal (BMKG Operational Thresholds) -->
+                    <div class="border-b-2 border-[#0B1526]">
+                        <div class="px-7 py-2 bg-[#0B1526] text-[#F6F5F0] flex items-center justify-between">
+                            <span class="font-mono text-[11px] font-bold uppercase tracking-wider">MATRIKS RISIKO KESELAMATAN PELAYARAN</span>
+                            <span class="font-mono text-[10px] text-slate-300">BERDASARKAN ANGIN MAKSIMUM &amp; TINGGI GELOMBANG</span>
+                        </div>
+                        <div id="ig-vessel-matrix" class="grid grid-cols-4 divide-x-2 divide-[#0B1526]">
+                            <!-- Populated dynamically per vessel class -->
+                        </div>
+                    </div>
+
+                    <!-- 2-Column Middle Section: Day 1 Synoptic Windows & Day 2-4 Outlook -->
+                    <div class="grid grid-cols-12 border-b-2 border-[#0B1526]">
+                        <!-- Day 1 Phases (7 cols) -->
+                        <div class="col-span-7 border-r-2 border-[#0B1526]">
+                            <div class="px-5 py-2.5 bg-[#EAE8E0] border-b border-[#0B1526] flex items-center justify-between">
+                                <span class="font-mono text-[11px] font-bold uppercase">RINCIAN FASE HARI PERTAMA</span>
+                                <span id="ig-day1-date" class="font-mono text-[11px] font-semibold">19 Desember 2026</span>
+                            </div>
+                            <div id="ig-day1-phases" class="grid grid-cols-2 divide-x divide-y divide-slate-300 bg-white">
+                                <!-- 4 Quadrants -->
+                            </div>
+                        </div>
+
+                        <!-- Day 2-4 Outlook (5 cols) -->
+                        <div class="col-span-5 flex flex-col">
+                            <div class="px-5 py-2.5 bg-[#EAE8E0] border-b border-[#0B1526]">
+                                <span class="font-mono text-[11px] font-bold uppercase">PROSPEK HARI KE-2 S/D KE-4</span>
+                            </div>
+                            <div id="ig-next-days" class="flex-1 divide-y divide-slate-300 bg-white flex flex-col justify-between">
+                                <!-- 3 Daily Rows -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Wave Profile Bar Histogram -->
+                    <div class="p-6 bg-[#F6F5F0] border-b-2 border-[#0B1526]">
+                        <div class="flex items-center justify-between mb-3">
+                            <div>
+                                <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0B1526]">DIAGRAM PROFIL TINGGI GELOMBANG SIGNIFIKAN (METER)</div>
+                                <div class="font-mono text-[10px] text-slate-600">Urutan kronologis seluruh titik waktu prakiraan</div>
+                            </div>
+                            <div class="flex items-center gap-3 font-mono text-[10px] font-bold">
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#15803D] inline-block"></span> &lt;1.25m (RENDAH)</span>
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#D97706] inline-block"></span> 1.25–2.5m (SEDANG)</span>
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#B91C1C] inline-block"></span> &gt;2.5m (TINGGI)</span>
+                            </div>
+                        </div>
+                        <div class="bg-white border border-[#0B1526] p-3">
+                            <div id="ig-wave-bars" class="h-24 flex items-end gap-[3px] pt-4 border-b border-slate-300">
+                                <!-- Crisp solid bars -->
+                            </div>
+                            <div id="ig-wave-bar-labels" class="flex justify-between font-mono text-[9.5px] text-slate-600 mt-1.5"></div>
+                        </div>
+                    </div>
+
+                    <!-- Poster Colophon / Footer -->
+                    <div class="px-7 py-4 bg-[#EAE8E0] flex items-center justify-between text-[10.5px] font-mono text-[#0B1526]">
+                        <div class="space-y-0.5">
+                            <div id="ig-footer-contact" class="font-bold">Telp./WA. : +62-821-4363-0438 | stamar.bitung@bmkg.go.id</div>
+                            <div id="ig-footer-addr" class="text-slate-600">Jalan S.H. Sarundajang, Wangurer Barat, Madidir, Kota Bitung</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[9.5px] uppercase text-slate-600">PRAKIRAWAN BERTUGAS</div>
+                            <div id="ig-forecaster" class="font-bold text-xs">Maria Hutagalung</div>
+                            <div id="ig-issued" class="text-[9.5px] text-slate-600">ISSUED: 2026-12-18 12:00 UTC</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================================= -->
+            <!-- TAMPILAN 2: NASKAH DINAS BULETIN RESMI A4 (PDF PREVIEW)   -->
+            <!-- ========================================================= -->
+            <div id="studio-view-pdf" class="hidden my-auto">
+                <div id="pdf-paper-preview" class="a4-document p-11 space-y-5 font-serif">
+                    <!-- Kop Surat Resmi -->
+                    <div class="border-b-[3px] border-double border-black pb-3 flex items-center gap-4">
+                        <div class="w-16 h-16 flex-shrink-0 border border-black flex items-center justify-center">
+                            <svg class="w-11 h-11 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                                <circle cx="12" cy="5" r="2.2"/>
+                                <path d="M12 7.2V21M5.5 13.5c0 3.8 3.2 6.5 6.5 7.5 3.3-1 6.5-3.7 6.5-7.5M8.5 10h7"/>
+                            </svg>
+                        </div>
+                        <div class="flex-1 text-center pr-6 font-sans">
+                            <div class="text-[11px] font-bold tracking-wider uppercase">BADAN METEOROLOGI, KLIMATOLOGI, DAN GEOFISIKA</div>
+                            <h1 id="doc-station-title" class="text-base font-extrabold uppercase tracking-wide mt-0.5">
+                                STASIUN METEOROLOGI KELAS II MARITIM BITUNG
+                            </h1>
+                            <p id="doc-station-addr" class="text-[10.5px] mt-0.5">
+                                Jalan S.H. Sarundajang, Wangurer Barat, Madidir, Kota Bitung, Sulawesi Utara 95541
+                            </p>
+                            <p id="doc-station-contact" class="text-[10.5px]">
+                                Telp./WA. : +62-821-4363-0438 | Pos-el: stamar.bitung@bmkg.go.id
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Judul Naskah -->
+                    <div class="text-center space-y-0.5 pt-1">
+                        <h2 class="text-sm font-bold uppercase underline tracking-wide">
+                            BULETIN PRAKIRAAN CUACA WILAYAH PERAIRAN
+                        </h2>
+                        <p class="text-xs font-sans">
+                            Nomor: <span id="doc-no-surat" class="font-mono">ME.01.02/WP/1442/BTG/XII/2026</span>
+                        </p>
+                    </div>
+
+                    <!-- Blok Identitas Wilayah -->
+                    <div class="grid grid-cols-2 gap-4 border border-black p-3 text-xs font-sans">
+                        <div class="space-y-1">
+                            <div><span class="inline-block w-32 font-semibold">Wilayah Perairan</span>: <strong id="doc-area-name">Perairan Kep. Sitaro</strong></div>
+                            <div><span class="inline-block w-32 font-semibold">Kode Wilayah</span>: <strong id="doc-area-code" class="font-mono">P.AA.03</strong></div>
+                            <div><span class="inline-block w-32 font-semibold">Prakirawan</span>: <span id="doc-forecaster">Maria Hutagalung</span></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div><span class="inline-block w-32 font-semibold">Dikeluarkan</span>: <span id="doc-issued" class="font-mono">2026-12-18 12:00 UTC</span></div>
+                            <div><span class="inline-block w-32 font-semibold">Mulai Berlaku</span>: <span id="doc-valid-from" class="font-mono">2026-12-19 00:00 UTC</span></div>
+                            <div><span class="inline-block w-32 font-semibold">Berakhir</span>: <span id="doc-valid-to" class="font-mono">2026-12-22 00:00 UTC</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Ringkasan Eksekutif -->
+                    <div class="space-y-1.5 text-xs leading-relaxed font-sans">
+                        <div class="font-bold uppercase text-[11px] border-b border-black pb-0.5">I. Ikhtisar Kondisi Sinoptik &amp; Gelombang</div>
+                        <p id="doc-exec-summary" class="text-justify"></p>
+                        <div class="text-[10px] border border-slate-500 p-2 bg-slate-50">
+                            <strong>Klasifikasi Tinggi Gelombang Signifikan (BMKG):</strong> Tenang (0.1–0.5 m) &bull; Rendah (0.5–1.25 m) &bull; Sedang (1.25–2.50 m) &bull; Tinggi (2.50–4.0 m) &bull; Sangat Tinggi (4.0–6.0 m).
+                        </div>
+                    </div>
+
+                    <!-- Tabel Bagian I -->
+                    <div class="space-y-1.5 font-sans">
+                        <div class="font-bold uppercase text-[11px]">II. Tabel Prakiraan Hari Pertama (Interval 1 Jam)</div>
+                        <table class="w-full border-collapse dinas-table tnum">
+                            <thead>
+                                <tr>
+                                    <th class="text-left">Waktu (UTC)</th>
+                                    <th class="text-left">Cuaca</th>
+                                    <th class="text-center">Suhu (°C)</th>
+                                    <th class="text-center">RH (%)</th>
+                                    <th class="text-left">Angin (Dari &amp; Kec./Gust)</th>
+                                    <th class="text-center">Gelombang</th>
+                                    <th class="text-left">Arus (Ke &amp; Laju)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="doc-table-day1"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- Tabel Bagian II -->
+                    <div class="space-y-1.5 pt-2 font-sans">
+                        <div class="font-bold uppercase text-[11px]">III. Tabel Prakiraan Hari Ke-2 s/d Ke-4 (Interval 3 Jam)</div>
+                        <table class="w-full border-collapse dinas-table tnum">
+                            <thead>
+                                <tr>
+                                    <th class="text-left">Waktu (UTC)</th>
+                                    <th class="text-left">Cuaca</th>
+                                    <th class="text-center">Suhu (°C)</th>
+                                    <th class="text-center">RH (%)</th>
+                                    <th class="text-left">Angin (Dari &amp; Kec./Gust)</th>
+                                    <th class="text-center">Gelombang</th>
+                                    <th class="text-left">Arus (Ke &amp; Laju)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="doc-table-day24"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- Blok Pengesahan -->
+                    <div class="pt-6 flex justify-end font-sans">
+                        <div class="w-64 text-center text-xs space-y-1">
+                            <div id="doc-sign-place-date">Bitung, 18 Desember 2026</div>
+                            <div class="font-bold">Prakirawan Cuaca Maritim,</div>
+                            <div class="h-16"></div>
+                            <div id="doc-sign-name" class="font-bold underline">Maria Hutagalung</div>
+                            <div id="doc-sign-station" class="text-[10px] text-slate-700">Stasiun Meteorologi Kelas II Maritim Bitung</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Footer Minimalis -->
+    <footer class="border-t border-slate-300 dark:border-slate-800 bg-white dark:bg-ink-900 py-3.5 mt-6">
+        <div class="max-w-[1400px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            <span>BMKG MARITIME TELEMETRY WORKBENCH // FORMAT PAYLOAD: P.AA.XX</span>
+            <span>SATUAN: ANGIN (KNOT) &bull; GELOMBANG Hs (METER) &bull; ARUS (M/S) &bull; WAKTU (UTC)</span>
+        </div>
+    </footer>
+
+    <!-- ========================================================= -->
+    <!-- APPLICATION SCRIPT                                        -->
+    <!-- ========================================================= -->
+    <script>
+        // Payload Default Sesuai Struktur Asli User
+        const DEFAULT_MARITIME_DATA = {
+            "code": "P.AA.03",
+            "name": "Perairan Kep. Sitaro",
+            "no_surat": "ME.01.02/WP/1442/BTG/XII/2026",
+            "nama_prakirawan": "Maria Hutagalung",
+            "nama_stasiun": "STASIUN METEOROLOGI KELAS II MARITIM BITUNG",
+            "alamat_stasiun": "Jalan S.H. Sarundajang, Wangurer Barat, Madidir, Kota Bitung, Sulawesi Utara 95541",
+            "telp_stasiun": "Telp./WA. : +62-821-4363-0438",
+            "email_stasiun": "stamar.bitung@bmkg.go.id",
+            "issued": "2026-12-18 12:00 UTC",
+            "valid_from": "2026-12-19 00:00 UTC",
+            "valid_to": "2026-12-22 00:00 UTC",
+            "forecast_day1": [
+                { "time": "2026-12-19 00:00 UTC", "weather": "Berawan Tebal", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 11, "wind_gust": 26, "wave_cat": "Sedang", "wave_height": 2.1, "current_to": "Selatan", "current_speed": 0.96 },
+                { "time": "2026-12-19 01:00 UTC", "weather": "Berawan Tebal", "temp_avg": 28, "rh_avg": 80, "wind_from": "Timur Laut", "wind_speed": 11, "wind_gust": 26, "wave_cat": "Sedang", "wave_height": 2.1, "current_to": "Selatan", "current_speed": 0.97 },
+                { "time": "2026-12-19 02:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 80, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 25, "wave_cat": "Sedang", "wave_height": 2, "current_to": "Selatan", "current_speed": 0.98 },
+                { "time": "2026-12-19 03:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 24, "wave_cat": "Sedang", "wave_height": 1.9, "current_to": "Selatan", "current_speed": 0.98 },
+                { "time": "2026-12-19 04:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 25, "wave_cat": "Sedang", "wave_height": 1.8, "current_to": "Selatan", "current_speed": 0.97 },
+                { "time": "2026-12-19 05:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 23, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 0.94 },
+                { "time": "2026-12-19 06:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 21, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 0.92 },
+                { "time": "2026-12-19 07:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 0.94 },
+                { "time": "2026-12-19 08:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 23, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Barat Daya", "current_speed": 0.97 },
+                { "time": "2026-12-19 09:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 80, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 24, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 1 },
+                { "time": "2026-12-19 10:00 UTC", "weather": "Berawan", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 1.02 },
+                { "time": "2026-12-19 11:00 UTC", "weather": "Udara Kabur", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 1.02 },
+                { "time": "2026-12-19 12:00 UTC", "weather": "Udara Kabur", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 0.98 },
+                { "time": "2026-12-19 13:00 UTC", "weather": "Udara Kabur", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 20, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Selatan", "current_speed": 0.94 },
+                { "time": "2026-12-19 14:00 UTC", "weather": "Udara Kabur", "temp_avg": 28, "rh_avg": 82, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Selatan", "current_speed": 0.9 },
+                { "time": "2026-12-19 15:00 UTC", "weather": "Udara Kabur", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 20, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 0.9 },
+                { "time": "2026-12-19 16:00 UTC", "weather": "Hujan Ringan", "temp_avg": 28, "rh_avg": 82, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 19, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 0.92 },
+                { "time": "2026-12-19 17:00 UTC", "weather": "Hujan Ringan", "temp_avg": 28, "rh_avg": 82, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 20, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 0.94 },
+                { "time": "2026-12-19 18:00 UTC", "weather": "Hujan Ringan", "temp_avg": 28, "rh_avg": 82, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 20, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Selatan", "current_speed": 0.94 },
+                { "time": "2026-12-19 19:00 UTC", "weather": "Hujan Ringan", "temp_avg": 28, "rh_avg": 83, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Selatan", "current_speed": 0.93 },
+                { "time": "2026-12-19 20:00 UTC", "weather": "Hujan Ringan", "temp_avg": 28, "rh_avg": 84, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 21, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Selatan", "current_speed": 0.9 },
+                { "time": "2026-12-19 21:00 UTC", "weather": "Hujan Ringan", "temp_avg": 27, "rh_avg": 84, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 21, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 0.9 },
+                { "time": "2026-12-19 22:00 UTC", "weather": "Hujan Ringan", "temp_avg": 27, "rh_avg": 85, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 21, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 0.91 },
+                { "time": "2026-12-19 23:00 UTC", "weather": "Hujan Ringan", "temp_avg": 27, "rh_avg": 85, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.5, "current_to": "Tenggara", "current_speed": 0.93 }
+            ],
+            "forecast_day2-4": [
+                { "time": "2026-12-20 00:00 UTC", "weather": "Hujan Ringan", "temp_avg": 27, "rh_avg": 84, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 0.94 },
+                { "time": "2026-12-20 03:00 UTC", "weather": "Udara Kabur", "temp_avg": 28, "rh_avg": 83, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 23, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Selatan", "current_speed": 0.95 },
+                { "time": "2026-12-20 06:00 UTC", "weather": "Cerah Berawan", "temp_avg": 28, "rh_avg": 82, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 18, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Selatan", "current_speed": 0.97 },
+                { "time": "2026-12-20 09:00 UTC", "weather": "Berawan", "temp_avg": 28, "rh_avg": 80, "wind_from": "Timur Laut", "wind_speed": 9, "wind_gust": 20, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 1.02 },
+                { "time": "2026-12-20 12:00 UTC", "weather": "Berawan", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 20, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Tenggara", "current_speed": 1.09 },
+                { "time": "2026-12-20 15:00 UTC", "weather": "Hujan Ringan", "temp_avg": 28, "rh_avg": 83, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Tenggara", "current_speed": 0.98 },
+                { "time": "2026-12-20 18:00 UTC", "weather": "Hujan Ringan", "temp_avg": 26, "rh_avg": 87, "wind_from": "Utara", "wind_speed": 7, "wind_gust": 21, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Tenggara", "current_speed": 1 },
+                { "time": "2026-12-20 21:00 UTC", "weather": "Hujan Ringan", "temp_avg": 27, "rh_avg": 86, "wind_from": "Utara", "wind_speed": 7, "wind_gust": 21, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Timur", "current_speed": 0.93 },
+                { "time": "2026-12-21 00:00 UTC", "weather": "Hujan Ringan", "temp_avg": 27, "rh_avg": 84, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 26, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Tenggara", "current_speed": 0.99 },
+                { "time": "2026-12-21 03:00 UTC", "weather": "Udara Kabur", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 8, "wind_gust": 22, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Tenggara", "current_speed": 0.98 },
+                { "time": "2026-12-21 06:00 UTC", "weather": "Berawan Tebal", "temp_avg": 28, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 25, "wave_cat": "Sedang", "wave_height": 1.6, "current_to": "Selatan", "current_speed": 0.98 },
+                { "time": "2026-12-21 09:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 79, "wind_from": "Timur Laut", "wind_speed": 10, "wind_gust": 24, "wave_cat": "Sedang", "wave_height": 1.7, "current_to": "Tenggara", "current_speed": 1.03 },
+                { "time": "2026-12-21 12:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 78, "wind_from": "Timur Laut", "wind_speed": 12, "wind_gust": 23, "wave_cat": "Sedang", "wave_height": 1.9, "current_to": "Timur", "current_speed": 1.22 },
+                { "time": "2026-12-21 15:00 UTC", "weather": "Berawan Tebal", "temp_avg": 29, "rh_avg": 78, "wind_from": "Timur Laut", "wind_speed": 12, "wind_gust": 25, "wave_cat": "Sedang", "wave_height": 2.1, "current_to": "Timur", "current_speed": 1.18 },
+                { "time": "2026-12-21 18:00 UTC", "weather": "Berawan Tebal", "temp_avg": 28, "rh_avg": 80, "wind_from": "Timur Laut", "wind_speed": 13, "wind_gust": 25, "wave_cat": "Sedang", "wave_height": 2.1, "current_to": "Tenggara", "current_speed": 1.13 },
+                { "time": "2026-12-21 21:00 UTC", "weather": "Berawan Tebal", "temp_avg": 28, "rh_avg": 82, "wind_from": "Timur Laut", "wind_speed": 13, "wind_gust": 24, "wave_cat": "Sedang", "wave_height": 2.1, "current_to": "Timur", "current_speed": 1.08 },
+                { "time": "2026-12-22 00:00 UTC", "weather": "Berawan Tebal", "temp_avg": 28, "rh_avg": 81, "wind_from": "Timur Laut", "wind_speed": 14, "wind_gust": 26, "wave_cat": "Sedang", "wave_height": 2.1, "current_to": "Timur", "current_speed": 1.2 }
+            ]
+        };
+
+        let currentData = JSON.parse(JSON.stringify(DEFAULT_MARITIME_DATA));
+        let activeTab = 'day1';
+        let chartWaveCurrentInstance = null;
+        let chartWindGustInstance = null;
+        let chartTempRhInstance = null;
+
+        // Kompas Azimuth & Singkatan Sinoptik
+        const COMPASS_MAP = {
+            'utara': { deg: 0, abbr: 'U' },
+            'timur laut': { deg: 45, abbr: 'TL' },
+            'timur': { deg: 90, abbr: 'T' },
+            'tenggara': { deg: 135, abbr: 'TG' },
+            'selatan': { deg: 180, abbr: 'S' },
+            'barat daya': { deg: 225, abbr: 'BD' },
+            'barat': { deg: 270, abbr: 'B' },
+            'barat laut': { deg: 315, abbr: 'BL' }
+        };
+
+        function getCompassVectorHTML(dirName, isFrom = false, compact = false) {
+            const key = (dirName || '').trim().toLowerCase();
+            const meta = COMPASS_MAP[key] || { deg: 0, abbr: '-' };
+            const flowDeg = isFrom ? (meta.deg + 180) % 360 : meta.deg;
+            const degFormatted = String(meta.deg).padStart(3, '0') + '°';
+
+            if (compact) {
+                return `<span class="inline-flex items-center gap-1 font-mono text-[11px]" title="${isFrom ? 'Dari ' : 'Menuju '}${dirName} (${degFormatted})">
+                    <i class="fa-solid fa-arrow-up text-[10px]" style="transform:rotate(${flowDeg}deg)"></i>
+                    <span>${meta.abbr}</span>
+                </span>`;
+            }
+
+            return `<span class="inline-flex items-center gap-2 font-mono text-xs">
+                <span class="w-5 h-5 border border-slate-300 dark:border-slate-700 inline-flex items-center justify-center bg-slate-50 dark:bg-ink-850">
+                    <i class="fa-solid fa-arrow-up text-[10px] text-slate-800 dark:text-slate-200" style="transform:rotate(${flowDeg}deg)"></i>
+                </span>
+                <span class="font-sans font-medium text-slate-800 dark:text-slate-200">${dirName || '-'}</span>
+                <span class="text-[10px] text-slate-400">${degFormatted}</span>
+            </span>`;
+        }
+
+        function getWeatherSymbol(weatherStr) {
+            const w = (weatherStr || '').toLowerCase();
+            if (w.includes('petir')) return { icon: 'fa-cloud-bolt', code: 'TSRA', tone: 'text-purple-700 dark:text-purple-400' };
+            if (w.includes('hujan lebat') || w.includes('hujan sedang')) return { icon: 'fa-cloud-showers-heavy', code: 'RA+', tone: 'text-blue-700 dark:text-blue-400' };
+            if (w.includes('hujan')) return { icon: 'fa-cloud-rain', code: '-RA', tone: 'text-sky-700 dark:text-sky-400' };
+            if (w.includes('kabur') || w.includes('kabut')) return { icon: 'fa-smog', code: 'HZ', tone: 'text-amber-700 dark:text-amber-400' };
+            if (w.includes('berawan tebal')) return { icon: 'fa-cloud', code: 'OVC', tone: 'text-slate-700 dark:text-slate-300' };
+            if (w.includes('cerah berawan')) return { icon: 'fa-cloud-sun', code: 'SCT', tone: 'text-amber-600 dark:text-amber-300' };
+            if (w.includes('berawan')) return { icon: 'fa-cloud', code: 'BKN', tone: 'text-slate-500 dark:text-slate-400' };
+            if (w.includes('cerah')) return { icon: 'fa-sun', code: 'CLR', tone: 'text-amber-500' };
+            return { icon: 'fa-cloud', code: 'WX', tone: 'text-slate-500' };
+        }
+
+        function getWaveCategoryStyle(cat, heightVal) {
+            const h = Number(heightVal) || 0;
+            const c = (cat || '').toLowerCase();
+            if (h >= 2.5 || c.includes('tinggi')) {
+                return {
+                    badge: 'bg-red-100 text-red-900 border-red-400 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
+                    cell: 'bg-red-500/15 text-red-950 dark:text-red-200 font-bold'
+                };
+            }
+            if (h >= 1.25 || c.includes('sedang')) {
+                return {
+                    badge: 'bg-amber-100 text-amber-900 border-amber-400 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+                    cell: 'bg-amber-500/15 text-amber-950 dark:text-amber-200 font-bold'
+                };
+            }
+            return {
+                badge: 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+                cell: 'bg-emerald-500/10 text-emerald-950 dark:text-emerald-200 font-semibold'
+            };
+        }
+
+        function formatShortTime(utcStr) {
+            if (!utcStr) return '-';
+            const parts = utcStr.replace(' UTC', '').split(' ');
+            if (parts.length < 2) return utcStr;
+            const d = parts[0].split('-');
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            if (d.length === 3) {
+                return `${d[2]} ${months[parseInt(d[1], 10) - 1] || d[1]} ${parts[1]}`;
+            }
+            return utcStr;
+        }
+
+        function formatHourOnly(utcStr) {
+            if (!utcStr) return '-';
+            const parts = utcStr.replace(' UTC', '').split(' ');
+            if (parts.length < 2) return utcStr;
+            const d = parts[0].split('-');
+            return { day: d.length === 3 ? `${d[2]}/${d[1]}` : '', hour: parts[1].slice(0, 5) };
+        }
+
+        function formatIndoDateFromUTC(utcStr) {
+            if (!utcStr) return '-';
+            const parts = utcStr.split(' ')[0].split('-');
+            if (parts.length !== 3) return utcStr;
+            const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            return `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[0]}`;
+        }
+
+        function getDominantValue(arr) {
+            if (!arr || arr.length === 0) return '-';
+            const counts = {};
+            let max = 0;
+            let dom = arr[0];
+            arr.forEach(v => {
+                if (!v) return;
+                counts[v] = (counts[v] || 0) + 1;
+                if (counts[v] > max) {
+                    max = counts[v];
+                    dom = v;
+                }
+            });
+            return dom;
+        }
+
+        // Notifikasi Teknis (Tanpa alert())
+        function showToast(title, message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const borderMap = {
+                success: 'border-l-4 border-l-emerald-500',
+                error: 'border-l-4 border-l-red-500',
+                info: 'border-l-4 border-l-blue-500'
+            };
+
+            el.className = `pointer-events-auto bg-ink-950 text-slate-100 border border-slate-700 ${borderMap[type] || borderMap.info} p-3 shadow-xl transition-opacity duration-200`;
+            el.innerHTML = `
+                <div class="flex items-start justify-between gap-2">
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider">${title}</div>
+                    <button onclick="this.parentElement.parentElement.remove()" class="text-slate-400 hover:text-white text-xs leading-none">&times;</button>
+                </div>
+                <div class="text-xs text-slate-300 mt-1">${message}</div>
+            `;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.classList.add('opacity-0');
+                setTimeout(() => el.remove(), 220);
+            }, 4000);
+        }
+
+        // =========================================================
+        // JSON FEEDER WORKBENCH
+        // =========================================================
+        function toggleFeedPanel() {
+            const panel = document.getElementById('feeding-panel');
+            const chevron = document.getElementById('feeder-chevron');
+            panel.classList.toggle('hidden');
+            chevron.classList.toggle('rotate-180');
+        }
+
+        function validateJSONLive() {
+            const input = document.getElementById('json-input');
+            const raw = input.value.trim();
+            const byteLen = new Blob([input.value]).size;
+            document.getElementById('json-char-count').textContent = `${byteLen.toLocaleString('id-ID')} B`;
+
+            const badge = document.getElementById('json-live-status');
+            const dot = document.getElementById('feeder-status-dot');
+            const errBox = document.getElementById('json-error-box');
+
+            if (!raw) {
+                badge.className = 'font-mono text-[11px] font-semibold px-2.5 py-1 bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800';
+                badge.textContent = 'BUFFER KOSONG';
+                dot.className = 'w-2 h-2 bg-amber-400 inline-block';
+                return false;
+            }
+
+            try {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+                    throw new Error('Root JSON harus berupa Object { ... }');
+                }
+                const d1 = Array.isArray(parsed.forecast_day1) ? parsed.forecast_day1.length : 0;
+                const d24 = Array.isArray(parsed['forecast_day2-4']) ? parsed['forecast_day2-4'].length : 0;
+                badge.className = 'font-mono text-[11px] font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800';
+                badge.textContent = `VALID JSON (${d1 + d24} RECORDS)`;
+                dot.className = 'w-2 h-2 bg-emerald-400 inline-block';
+                errBox.classList.add('hidden');
+                return true;
+            } catch (e) {
+                badge.className = 'font-mono text-[11px] font-semibold px-2.5 py-1 bg-red-50 text-red-800 dark:bg-red-950/50 dark:text-red-300 border border-red-300 dark:border-red-800';
+                badge.textContent = 'SYNTAX INVALID';
+                dot.className = 'w-2 h-2 bg-red-500 inline-block';
+                return false;
+            }
+        }
+
+        function applyJSONData(notify = true) {
+            const raw = document.getElementById('json-input').value.trim();
+            const errBox = document.getElementById('json-error-box');
+            const errMsg = document.getElementById('json-error-message');
+
+            if (!raw) {
+                errBox.classList.remove('hidden');
+                errMsg.textContent = 'Buffer JSON kosong. Masukkan objek JSON prakiraan cuaca maritim.';
+                showToast('INGEST GAGAL', 'Editor JSON kosong.', 'error');
+                return;
+            }
+
+            try {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+                    throw new Error('Root JSON harus berupa Object.');
+                }
+                const d1 = Array.isArray(parsed.forecast_day1) ? parsed.forecast_day1 : [];
+                const d24 = Array.isArray(parsed['forecast_day2-4']) ? parsed['forecast_day2-4'] : [];
+                if (d1.length === 0 && d24.length === 0) {
+                    throw new Error('Key "forecast_day1" atau "forecast_day2-4" wajib berisi minimal 1 elemen prakiraan.');
+                }
+
+                currentData = parsed;
+                errBox.classList.add('hidden');
+
+                if (activeTab === 'day1' && d1.length === 0) activeTab = 'day2_4';
+                else if (activeTab === 'day2_4' && d24.length === 0) activeTab = 'day1';
+
+                renderAllDashboard();
+
+                const stamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                document.getElementById('last-applied-badge').textContent = `APPLIED AT ${stamp} WIB`;
+
+                if (notify) {
+                    showToast(
+                        'PAYLOAD DITERAPKAN',
+                        `${parsed.code || '-'} — ${parsed.name || '-'} (${d1.length + d24.length} titik waktu dirender).`,
+                        'success'
+                    );
+                }
+            } catch (err) {
+                errBox.classList.remove('hidden');
+                errMsg.textContent = err.message;
+                showToast('PARSE ERROR', err.message, 'error');
+            }
+        }
+
+        function beautifyJSON() {
+            const el = document.getElementById('json-input');
+            try {
+                el.value = JSON.stringify(JSON.parse(el.value), null, 2);
+                validateJSONLive();
+            } catch (err) {
+                document.getElementById('json-error-box').classList.remove('hidden');
+                document.getElementById('json-error-message').textContent = err.message;
+                showToast('FORMAT GAGAL', 'Perbaiki syntax JSON terlebih dahulu.', 'error');
+            }
+        }
+
+        function resetDefaultJSON() {
+            document.getElementById('json-input').value = JSON.stringify(DEFAULT_MARITIME_DATA, null, 2);
+            validateJSONLive();
+            applyJSONData(false);
+            showToast('SAMPEL DIMUAT', 'Data Perairan Kep. Sitaro (P.AA.03) dipulihkan.', 'info');
+        }
+
+        function clearJSONEditor() {
+            const el = document.getElementById('json-input');
+            el.value = '';
+            validateJSONLive();
+            el.focus();
+        }
+
+        function copyJSONText() {
+            const el = document.getElementById('json-input');
+            el.select();
+            document.execCommand('copy');
+            window.getSelection().removeAllRanges();
+            showToast('TERSALIN', 'Payload JSON disalin ke clipboard.', 'info');
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('json-input').value = e.target.result;
+                if (validateJSONLive()) {
+                    showToast('FILE DIMUAT', `${file.name} siap. Klik Apply untuk menerapkan.`, 'info');
+                } else {
+                    showToast('FILE INVALID', `${file.name} bukan JSON yang valid.`, 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // =========================================================
+        // DASHBOARD RENDERERS
+        // =========================================================
+        function getActiveForecastArray() {
+            const d1 = Array.isArray(currentData.forecast_day1) ? currentData.forecast_day1 : [];
+            const d24 = Array.isArray(currentData['forecast_day2-4']) ? currentData['forecast_day2-4'] : [];
+            if (activeTab === 'day1') return d1;
+            if (activeTab === 'day2_4') return d24;
+            return [...d1, ...d24];
+        }
+
+        function switchPeriodTab(tab) {
+            activeTab = tab;
+            ['day1', 'day2_4', 'all'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                if (!btn) return;
+                if (t === activeTab) {
+                    btn.className = 'px-4 py-2 text-xs font-mono uppercase tracking-wider transition-colors bg-ink-900 text-white dark:bg-slate-100 dark:text-ink-950 font-bold whitespace-nowrap';
+                } else {
+                    btn.className = 'px-4 py-2 text-xs font-mono uppercase tracking-wider transition-colors text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap';
+                }
+            });
+            renderPeriodDependentViews();
+        }
+
+        function renderMetadata() {
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            setText('nav-doc-code', currentData.code || 'N/A');
+            setText('nav-station-name', currentData.nama_stasiun || 'STASIUN METEOROLOGI MARITIM');
+            setText('meta-code', currentData.code || '-');
+            setText('meta-name', currentData.name || '-');
+            setText('meta-no-surat', currentData.no_surat || '-');
+            setText('meta-station', currentData.nama_stasiun || '-');
+            setText('meta-address', currentData.alamat_stasiun || '-');
+            setText('meta-telp', currentData.telp_stasiun || '-');
+            setText('meta-email', currentData.email_stasiun || '-');
+            setText('meta-forecaster', currentData.nama_prakirawan || '-');
+            setText('meta-issued', currentData.issued || '-');
+            setText('meta-valid-from', currentData.valid_from || '-');
+            setText('meta-valid-to', currentData.valid_to || '-');
+
+            const c1 = Array.isArray(currentData.forecast_day1) ? currentData.forecast_day1.length : 0;
+            const c24 = Array.isArray(currentData['forecast_day2-4']) ? currentData['forecast_day2-4'].length : 0;
+            setText('count-day1', c1);
+            setText('count-day2_4', c24);
+            setText('count-all', c1 + c24);
+        }
+
+        function renderKPIs(dataset) {
+            if (!dataset || dataset.length === 0) return;
+
+            let maxWaveRow = dataset[0];
+            let minWave = Number(dataset[0].wave_height) || 0;
+            dataset.forEach(d => {
+                const w = Number(d.wave_height) || 0;
+                if (w > (Number(maxWaveRow.wave_height) || 0)) maxWaveRow = d;
+                if (w < minWave) minWave = w;
+            });
+
+            const maxW = Number(maxWaveRow.wave_height) || 0;
+            document.getElementById('kpi-wave-max').textContent = maxW.toFixed(1);
+            document.getElementById('kpi-wave-min').textContent = `${minWave.toFixed(1)} m`;
+            const wStyle = getWaveCategoryStyle(maxWaveRow.wave_cat, maxW);
+            const badge = document.getElementById('kpi-wave-badge');
+            badge.textContent = maxWaveRow.wave_cat || '-';
+            badge.className = `px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase border ${wStyle.badge}`;
+
+            const maxWind = Math.max(...dataset.map(d => Number(d.wind_speed) || 0));
+            const maxGust = Math.max(...dataset.map(d => Number(d.wind_gust) || 0));
+            document.getElementById('kpi-wind-max').textContent = maxWind;
+            document.getElementById('kpi-gust-max').textContent = maxGust;
+            document.getElementById('kpi-wind-dir').textContent = getDominantValue(dataset.map(d => d.wind_from));
+
+            const maxCurr = Math.max(...dataset.map(d => Number(d.current_speed) || 0));
+            document.getElementById('kpi-current-max').textContent = maxCurr.toFixed(2);
+            document.getElementById('kpi-current-dir').textContent = getDominantValue(dataset.map(d => d.current_to));
+
+            const temps = dataset.map(d => Number(d.temp_avg)).filter(n => !isNaN(n));
+            const rhs = dataset.map(d => Number(d.rh_avg)).filter(n => !isNaN(n));
+            const minT = Math.min(...temps), maxT = Math.max(...temps);
+            const minR = Math.min(...rhs), maxR = Math.max(...rhs);
+            document.getElementById('kpi-temp-range').textContent = minT === maxT ? `${minT}` : `${minT}–${maxT}`;
+            document.getElementById('kpi-rh-range').textContent = minR === maxR ? `${minR}%` : `${minR}% – ${maxR}%`;
+        }
+
+        // Matriks Meteogram Sinoptik Horizontal (Standar Operasional Meteorologi)
+        function renderMeteogram(dataset) {
+            const tbody = document.getElementById('weather-meteogram');
+            if (!dataset || dataset.length === 0) {
+                tbody.innerHTML = `<tr><td class="p-4 text-slate-400 font-mono">TIDAK ADA DATA PADA JENDELA INI</td></tr>`;
+                return;
+            }
+
+            const stickyHead = 'sticky left-0 z-10 bg-slate-100 dark:bg-ink-850 font-mono text-[10.5px] font-bold uppercase text-left px-3 py-2 text-slate-700 dark:text-slate-300 whitespace-nowrap border-r-2 border-slate-300 dark:border-slate-700';
+
+            let rowTime = `<tr><th class="${stickyHead}">WAKTU (UTC)</th>`;
+            let rowWx = `<tr><th class="${stickyHead}">CUACA</th>`;
+            let rowWave = `<tr><th class="${stickyHead}">GELOMBANG (m)</th>`;
+            let rowWind = `<tr><th class="${stickyHead}">ANGIN / GUST (kt)</th>`;
+            let rowWindDir = `<tr><th class="${stickyHead}">ARAH ANGIN</th>`;
+            let rowCurrent = `<tr><th class="${stickyHead}">ARUS (m/s)</th>`;
+            let rowTemp = `<tr><th class="${stickyHead}">SUHU / RH</th>`;
+
+            dataset.forEach(item => {
+                const t = formatHourOnly(item.time);
+                const wx = getWeatherSymbol(item.weather);
+                const wh = Number(item.wave_height) || 0;
+                const wStyle = getWaveCategoryStyle(item.wave_cat, wh);
+                const gustWarn = Number(item.wind_gust) >= 25 ? 'text-red-600 dark:text-red-400 font-bold' : 'text-slate-500 dark:text-slate-400';
+
+                rowTime += `<td class="px-2.5 py-1.5 font-mono bg-slate-50 dark:bg-ink-900 whitespace-nowrap min-w-[66px]">
+                    <div class="text-[10px] text-slate-400">${t.day}</div>
+                    <div class="font-bold text-slate-900 dark:text-slate-100">${t.hour}</div>
+                </td>`;
+
+                rowWx += `<td class="px-2 py-2 whitespace-nowrap" title="${item.weather}">
+                    <i class="fa-solid ${wx.icon} ${wx.tone} text-sm"></i>
+                    <div class="font-mono text-[9.5px] text-slate-500 mt-0.5">${wx.code}</div>
+                </td>`;
+
+                rowWave += `<td class="px-2 py-1.5 font-mono ${wStyle.cell} whitespace-nowrap">${wh.toFixed(1)}</td>`;
+
+                rowWind += `<td class="px-2 py-1.5 font-mono whitespace-nowrap">
+                    <span class="font-semibold text-slate-900 dark:text-slate-100">${item.wind_speed}</span><span class="text-slate-400">/</span><span class="${gustWarn}">${item.wind_gust}</span>
+                </td>`;
+
+                rowWindDir += `<td class="px-2 py-1.5 whitespace-nowrap">${getCompassVectorHTML(item.wind_from, true, true)}</td>`;
+
+                rowCurrent += `<td class="px-2 py-1.5 font-mono text-[11px] text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                    <div>${Number(item.current_speed).toFixed(2)}</div>
+                </td>`;
+
+                rowTemp += `<td class="px-2 py-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">${item.temp_avg}° / ${item.rh_avg}%</td>`;
+            });
+
+            tbody.innerHTML =
+                rowTime + '</tr>' +
+                rowWx + '</tr>' +
+                rowWave + '</tr>' +
+                rowWind + '</tr>' +
+                rowWindDir + '</tr>' +
+                rowCurrent + '</tr>' +
+                rowTemp + '</tr>';
+        }
+
+        function populateWeatherFilterOptions(dataset) {
+            const select = document.getElementById('filter-weather-select');
+            const prev = select.value;
+            const weathers = [...new Set(dataset.map(d => d.weather).filter(Boolean))];
+            select.innerHTML = `<option value="ALL">SEMUA CUACA (${dataset.length})</option>` +
+                weathers.map(w => `<option value="${w}">${w.toUpperCase()} (${dataset.filter(x => x.weather === w).length})</option>`).join('');
+            select.value = weathers.includes(prev) ? prev : 'ALL';
+        }
+
+        function renderTable() {
+            const dataset = getActiveForecastArray();
+            const wf = document.getElementById('filter-weather-select').value;
+            const q = document.getElementById('filter-search-input').value.trim().toLowerCase();
+            const tbody = document.getElementById('forecast-table-body');
+
+            const filtered = dataset.filter(item => {
+                const okW = wf === 'ALL' || item.weather === wf;
+                const hay = `${item.time} ${item.weather} ${item.wind_from} ${item.current_to} ${item.wave_cat}`.toLowerCase();
+                return okW && (!q || hay.includes(q));
+            });
+
+            document.getElementById('table-showing-info').textContent = `MENAMPILKAN ${filtered.length} DARI ${dataset.length} BARIS DATA`;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center font-mono text-xs text-slate-400">TIDAK ADA DATA YANG COCOK DENGAN FILTER</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(item => {
+                const wx = getWeatherSymbol(item.weather);
+                const wh = Number(item.wave_height) || 0;
+                const wStyle = getWaveCategoryStyle(item.wave_cat, wh);
+                const gustHigh = Number(item.wind_gust) >= 25 ? 'text-red-600 dark:text-red-400 font-bold' : 'text-slate-700 dark:text-slate-300';
+
+                return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-ink-850/70 transition-colors">
+                        <td class="py-2 px-3.5 font-mono text-xs font-medium text-slate-900 dark:text-slate-200 whitespace-nowrap">${item.time || '-'}</td>
+                        <td class="py-2 px-3.5 whitespace-nowrap">
+                            <span class="inline-flex items-center gap-2">
+                                <i class="fa-solid ${wx.icon} ${wx.tone} w-4 text-center"></i>
+                                <span class="font-medium text-slate-900 dark:text-slate-100">${item.weather || '-'}</span>
+                            </span>
+                        </td>
+                        <td class="py-2 px-3.5 text-right font-mono whitespace-nowrap">${item.temp_avg}°C</td>
+                        <td class="py-2 px-3.5 text-right font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">${item.rh_avg}%</td>
+                        <td class="py-2 px-3.5 whitespace-nowrap">${getCompassVectorHTML(item.wind_from, true, false)}</td>
+                        <td class="py-2 px-3.5 text-right font-mono whitespace-nowrap">
+                            <span class="font-bold text-slate-900 dark:text-white">${item.wind_speed}</span>
+                            <span class="text-slate-400">/</span>
+                            <span class="${gustHigh}">${item.wind_gust} kt</span>
+                        </td>
+                        <td class="py-2 px-3.5 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">${wh.toFixed(1)} m</td>
+                        <td class="py-2 px-3.5 whitespace-nowrap">
+                            <span class="px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase border ${wStyle.badge}">${item.wave_cat || '-'}</span>
+                        </td>
+                        <td class="py-2 px-3.5 whitespace-nowrap">${getCompassVectorHTML(item.current_to, false, false)}</td>
+                        <td class="py-2 px-3.5 text-right font-mono font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">${Number(item.current_speed).toFixed(2)} m/s</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // =========================================================
+        // TECHNICAL CHARTS (SHARP LINES, MONOSPACE AXES)
+        // =========================================================
+        function renderCharts(dataset) {
+            const isDark = document.documentElement.classList.contains('dark');
+            const axisColor = isDark ? '#94a3b8' : '#475569';
+            const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.08)';
+            const tooltipBg = '#090D14';
+
+            const labels = dataset.map(d => formatShortTime(d.time));
+            const waves = dataset.map(d => Number(d.wave_height) || 0);
+            const winds = dataset.map(d => Number(d.wind_speed) || 0);
+            const gusts = dataset.map(d => Number(d.wind_gust) || 0);
+            const temps = dataset.map(d => Number(d.temp_avg) || 0);
+            const rhs = dataset.map(d => Number(d.rh_avg) || 0);
+            const currents = dataset.map(d => Number(d.current_speed) || 0);
+
+            Chart.defaults.font.family = '"IBM Plex Mono", monospace';
+
+            if (chartWaveCurrentInstance) chartWaveCurrentInstance.destroy();
+            if (chartWindGustInstance) chartWindGustInstance.destroy();
+            if (chartTempRhInstance) chartTempRhInstance.destroy();
+
+            // 1. Wave Chart
+            const ctx1 = document.getElementById('chartWaveCurrent').getContext('2d');
+            chartWaveCurrentInstance = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Hs (m)',
+                            data: waves,
+                            borderColor: isDark ? '#38bdf8' : '#1d4ed8',
+                            backgroundColor: isDark ? 'rgba(56, 189, 248, 0.12)' : 'rgba(29, 78, 216, 0.10)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.15,
+                            pointRadius: 2.5,
+                            pointHoverRadius: 5
+                        },
+                        {
+                            label: 'Ambang Sedang (1.25 m)',
+                            data: labels.map(() => 1.25),
+                            borderColor: '#d97706',
+                            borderWidth: 1.3,
+                            borderDash: [5, 4],
+                            pointRadius: 0,
+                            fill: false
+                        },
+                        {
+                            label: 'Ambang Tinggi (2.50 m)',
+                            data: labels.map(() => 2.5),
+                            borderColor: '#dc2626',
+                            borderWidth: 1.3,
+                            borderDash: [5, 4],
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { backgroundColor: tooltipBg, cornerRadius: 2, padding: 9 }
+                    },
+                    scales: {
+                        x: { ticks: { color: axisColor, font: { size: 10 }, maxRotation: 35 }, grid: { color: gridColor } },
+                        y: {
+                            ticks: { color: axisColor, font: { size: 10 } },
+                            grid: { color: gridColor },
+                            suggestedMin: 0,
+                            suggestedMax: 3.0
+                        }
+                    }
+                }
+            });
+
+            // 2. Wind & Gust Chart (Sharp technical bars + step/line gust)
+            const ctx2 = document.getElementById('chartWindGust').getContext('2d');
+            chartWindGustInstance = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'Gust Maks (kt)',
+                            data: gusts,
+                            borderColor: '#dc2626',
+                            borderWidth: 1.8,
+                            tension: 0.15,
+                            pointRadius: 2,
+                            fill: false
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Angin Rata-rata (kt)',
+                            data: winds,
+                            backgroundColor: isDark ? '#334155' : '#1e293b',
+                            borderRadius: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { labels: { color: axisColor, boxWidth: 10, font: { size: 10 } } },
+                        tooltip: { backgroundColor: tooltipBg, cornerRadius: 2, padding: 9 }
+                    },
+                    scales: {
+                        x: { ticks: { color: axisColor, font: { size: 9.5 }, maxTicksLimit: 9 }, grid: { display: false } },
+                        y: { ticks: { color: axisColor, font: { size: 10 } }, grid: { color: gridColor }, beginAtZero: true }
+                    }
+                }
+            });
+
+            // 3. Temp, RH & Current Speed
+            const ctx3 = document.getElementById('chartTempRh').getContext('2d');
+            chartTempRhInstance = new Chart(ctx3, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Suhu (°C)',
+                            data: temps,
+                            borderColor: '#ea580c',
+                            borderWidth: 2,
+                            tension: 0.2,
+                            pointRadius: 2,
+                            yAxisID: 'yTemp'
+                        },
+                        {
+                            label: 'RH (%)',
+                            data: rhs,
+                            borderColor: '#0284c7',
+                            borderWidth: 1.8,
+                            tension: 0.2,
+                            pointRadius: 2,
+                            yAxisID: 'yRh'
+                        },
+                        {
+                            label: 'Arus (m/s)',
+                            data: currents,
+                            borderColor: '#0d9488',
+                            borderWidth: 1.8,
+                            borderDash: [4, 3],
+                            tension: 0.2,
+                            pointRadius: 1.5,
+                            yAxisID: 'yCurr'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { labels: { color: axisColor, boxWidth: 10, font: { size: 10 } } },
+                        tooltip: { backgroundColor: tooltipBg, cornerRadius: 2, padding: 9 }
+                    },
+                    scales: {
+                        x: { ticks: { color: axisColor, font: { size: 9.5 }, maxTicksLimit: 9 }, grid: { display: false } },
+                        yTemp: { type: 'linear', position: 'left', ticks: { color: '#ea580c', font: { size: 10 } }, grid: { color: gridColor } },
+                        yRh: { type: 'linear', position: 'right', ticks: { color: '#0284c7', font: { size: 10 } }, grid: { drawOnChartArea: false } },
+                        yCurr: { type: 'linear', display: false, suggestedMin: 0, suggestedMax: 2.0 }
+                    }
+                }
+            });
+        }
+
+        // =========================================================
+        // STUDIO EXPORT: 1. SWISS EDITORIAL POSTER (PNG)
+        // =========================================================
+        function renderInfographicTemplate() {
+            const d1 = Array.isArray(currentData.forecast_day1) ? currentData.forecast_day1 : [];
+            const d24 = Array.isArray(currentData['forecast_day2-4']) ? currentData['forecast_day2-4'] : [];
+            const allData = [...d1, ...d24];
+            if (allData.length === 0) return;
+
+            document.getElementById('ig-station').textContent = currentData.nama_stasiun || '-';
+            document.getElementById('ig-code').textContent = currentData.code || '-';
+            document.getElementById('ig-name').textContent = currentData.name || '-';
+            document.getElementById('ig-nosurat').textContent = currentData.no_surat || '-';
+            document.getElementById('ig-validity').textContent = `${formatShortTime(currentData.valid_from)} – ${formatShortTime(currentData.valid_to)} UTC`;
+
+            const waves = allData.map(d => Number(d.wave_height) || 0);
+            const minWave = Math.min(...waves);
+            const maxWave = Math.max(...waves);
+            const maxWaveObj = allData.find(d => Number(d.wave_height) === maxWave) || allData[0];
+
+            const maxWind = Math.max(...allData.map(d => Number(d.wind_speed) || 0));
+            const maxGust = Math.max(...allData.map(d => Number(d.wind_gust) || 0));
+            const effectiveWind = Math.max(maxWind, maxGust);
+            const domWindDir = getDominantValue(allData.map(d => d.wind_from));
+
+            const maxCurr = Math.max(...allData.map(d => Number(d.current_speed) || 0));
+            const domCurrDir = getDominantValue(allData.map(d => d.current_to));
+
+            const minTemp = Math.min(...allData.map(d => Number(d.temp_avg) || 0));
+            const maxTemp = Math.max(...allData.map(d => Number(d.temp_avg) || 0));
+            const minRh = Math.min(...allData.map(d => Number(d.rh_avg) || 0));
+            const maxRh = Math.max(...allData.map(d => Number(d.rh_avg) || 0));
+
+            const domWeather = getDominantValue(allData.map(d => d.weather));
+            document.getElementById('ig-dom-weather').textContent = domWeather;
+            document.getElementById('ig-wave-range').textContent = `${minWave.toFixed(1)} – ${maxWave.toFixed(1)} m`;
+
+            const catEl = document.getElementById('ig-wave-cat');
+            catEl.textContent = `KATEGORI ${(maxWaveObj.wave_cat || 'SEDANG').toUpperCase()}`;
+            catEl.className = maxWave >= 2.5
+                ? 'inline-block mt-2 px-2 py-0.5 font-mono text-[10px] font-bold uppercase bg-red-600 text-white'
+                : (maxWave >= 1.25
+                    ? 'inline-block mt-2 px-2 py-0.5 font-mono text-[10px] font-bold uppercase bg-amber-500 text-[#0B1526]'
+                    : 'inline-block mt-2 px-2 py-0.5 font-mono text-[10px] font-bold uppercase bg-emerald-600 text-white');
+
+            document.getElementById('ig-wind-val').textContent = `${maxWind} / ${maxGust} kt`;
+            document.getElementById('ig-wind-dir').textContent = `DARI ${(domWindDir || '-').toUpperCase()}`;
+            document.getElementById('ig-current-val').textContent = `${maxCurr.toFixed(2)} m/s`;
+            document.getElementById('ig-current-dir').textContent = `MENUJU ${(domCurrDir || '-').toUpperCase()}`;
+            document.getElementById('ig-temp-rh').innerHTML = `
+                <div class="text-2xl font-mono font-bold text-[#0B1526]">${minTemp}–${maxTemp}°C</div>
+                <div class="mt-2 font-mono text-[11px] font-semibold text-slate-700">RH ${minRh}% – ${maxRh}%</div>
+            `;
+
+            // Matriks Keselamatan 4 Kelas Kapal Standar BMKG
+            const vessels = [
+                { name: 'PERAHU NELAYAN', rule: 'Batas: Angin >15 kt / Hs >1.25 m', warn: effectiveWind >= 15 || maxWave >= 1.25 },
+                { name: 'KAPAL TONGKANG', rule: 'Batas: Angin >16 kt / Hs >1.50 m', warn: effectiveWind >= 16 || maxWave >= 1.50 },
+                { name: 'KAPAL FERRY', rule: 'Batas: Angin >21 kt / Hs >2.50 m', warn: effectiveWind >= 21 || maxWave >= 2.50 },
+                { name: 'KAPAL KARGO / BESAR', rule: 'Batas: Angin >27 kt / Hs >4.00 m', warn: effectiveWind >= 27 || maxWave >= 4.00 }
+            ];
+
+            document.getElementById('ig-vessel-matrix').innerHTML = vessels.map(v => `
+                <div class="p-3.5 ${v.warn ? 'bg-amber-100/90' : 'bg-white'} flex flex-col justify-between">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="font-mono text-[10.5px] font-bold text-[#0B1526]">${v.name}</span>
+                        <span class="px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${v.warn ? 'bg-[#B91C1C] text-white' : 'bg-[#15803D] text-white'}">
+                            ${v.warn ? 'WASPADA' : 'AMAN'}
+                        </span>
+                    </div>
+                    <div class="font-mono text-[9.5px] text-slate-600 mt-1.5">${v.rule}</div>
+                </div>
+            `).join('');
+
+            // Day 1 4-Phase Grid
+            if (d1.length > 0) {
+                document.getElementById('ig-day1-date').textContent = formatIndoDateFromUTC(d1[0].time);
+                const phases = [
+                    { label: '00:00 – 05:00 UTC (DINI HARI)', slice: d1.slice(0, 6) },
+                    { label: '06:00 – 11:00 UTC (PAGI)', slice: d1.slice(6, 12) },
+                    { label: '12:00 – 17:00 UTC (SIANG)', slice: d1.slice(12, 18) },
+                    { label: '18:00 – 23:00 UTC (MALAM)', slice: d1.slice(18, 24) }
+                ];
+
+                document.getElementById('ig-day1-phases').innerHTML = phases.map(p => {
+                    const arr = p.slice.length ? p.slice : d1;
+                    const wDom = getDominantValue(arr.map(x => x.weather));
+                    const wMax = Math.max(...arr.map(x => Number(x.wave_height) || 0));
+                    const spdMax = Math.max(...arr.map(x => Number(x.wind_speed) || 0));
+                    const gstMax = Math.max(...arr.map(x => Number(x.wind_gust) || 0));
+                    const tAvg = Math.round(arr.reduce((a, b) => a + (Number(b.temp_avg) || 0), 0) / arr.length);
+
+                    return `
+                        <div class="p-4 flex flex-col justify-between">
+                            <div class="font-mono text-[10px] font-bold text-slate-500">${p.label}</div>
+                            <div class="my-2">
+                                <div class="text-sm font-bold text-[#0B1526]">${wDom}</div>
+                                <div class="font-mono text-[11px] text-slate-600 mt-0.5">Suhu rata-rata ${tAvg}°C</div>
+                            </div>
+                            <div class="pt-2 border-t border-slate-200 flex items-center justify-between font-mono text-[10.5px]">
+                                <span>Angin <strong>${spdMax}/${gstMax} kt</strong></span>
+                                <span class="font-bold text-[#0B1526]">Hs ${wMax.toFixed(1)} m</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Day 2-4 Grouped Outlook
+            const grouped = {};
+            d24.forEach(item => {
+                const dk = (item.time || '').split(' ')[0];
+                if (!dk) return;
+                if (!grouped[dk]) grouped[dk] = [];
+                grouped[dk].push(item);
+            });
+
+            document.getElementById('ig-next-days').innerHTML = Object.keys(grouped).slice(0, 3).map(dk => {
+                const items = grouped[dk];
+                const wDom = getDominantValue(items.map(x => x.weather));
+                const wMin = Math.min(...items.map(x => Number(x.wave_height) || 0));
+                const wMax = Math.max(...items.map(x => Number(x.wave_height) || 0));
+                const gstMax = Math.max(...items.map(x => Number(x.wind_gust) || 0));
+                const dirDom = getDominantValue(items.map(x => x.wind_from));
+
+                return `
+                    <div class="px-5 py-3 flex items-center justify-between">
+                        <div>
+                            <div class="font-mono text-[10.5px] font-bold text-slate-500">${formatIndoDateFromUTC(dk)}</div>
+                            <div class="text-xs font-bold text-[#0B1526] mt-0.5">${wDom}</div>
+                            <div class="font-mono text-[10px] text-slate-600">Angin ${dirDom} &bull; Gust ${gstMax} kt</div>
+                        </div>
+                        <div class="text-right font-mono">
+                            <div class="text-xs font-bold text-[#0B1526]">${wMin.toFixed(1)}–${wMax.toFixed(1)} m</div>
+                            <div class="text-[9.5px] uppercase text-slate-500">GELOMBANG</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Wave Histogram Bars
+            const ceiling = Math.max(2.6, maxWave * 1.15);
+            document.getElementById('ig-wave-bars').innerHTML = allData.map(d => {
+                const val = Number(d.wave_height) || 0;
+                const pct = Math.max(12, Math.min(100, Math.round((val / ceiling) * 100)));
+                const color = val >= 2.5 ? 'bg-[#B91C1C]' : (val >= 1.25 ? 'bg-[#D97706]' : 'bg-[#15803D]');
+                return `
+                    <div class="flex-1 flex flex-col items-center justify-end h-full">
+                        <span class="font-mono text-[7.5px] text-slate-700 mb-0.5">${val.toFixed(1)}</span>
+                        <div class="w-full ${color}" style="height:${pct}%"></div>
+                    </div>
+                `;
+            }).join('');
+
+            const firstLbl = formatShortTime(allData[0].time);
+            const midLbl = formatShortTime(allData[Math.floor(allData.length / 2)].time);
+            const lastLbl = formatShortTime(allData[allData.length - 1].time);
+            document.getElementById('ig-wave-bar-labels').innerHTML = `<span>${firstLbl} UTC</span><span>${midLbl} UTC</span><span>${lastLbl} UTC</span>`;
+
+            document.getElementById('ig-footer-contact').textContent = `${currentData.telp_stasiun || ''} | ${currentData.email_stasiun || ''}`;
+            document.getElementById('ig-footer-addr').textContent = currentData.alamat_stasiun || '';
+            document.getElementById('ig-forecaster').textContent = currentData.nama_prakirawan || '-';
+            document.getElementById('ig-issued').textContent = `ISSUED: ${currentData.issued || '-'}`;
+        }
+
+        // =========================================================
+        // STUDIO EXPORT: 2. NASKAH DINAS BULETIN RESMI A4 (PDF)
+        // =========================================================
+        function renderOfficialPDFPreviewTemplate() {
+            const d1 = Array.isArray(currentData.forecast_day1) ? currentData.forecast_day1 : [];
+            const d24 = Array.isArray(currentData['forecast_day2-4']) ? currentData['forecast_day2-4'] : [];
+            const allData = [...d1, ...d24];
+
+            document.getElementById('doc-station-title').textContent = currentData.nama_stasiun || '-';
+            document.getElementById('doc-station-addr').textContent = currentData.alamat_stasiun || '-';
+            document.getElementById('doc-station-contact').textContent = `${currentData.telp_stasiun || '-'} | Pos-el: ${currentData.email_stasiun || '-'}`;
+            document.getElementById('doc-no-surat').textContent = currentData.no_surat || '-';
+            document.getElementById('doc-area-name').textContent = currentData.name || '-';
+            document.getElementById('doc-area-code').textContent = currentData.code || '-';
+            document.getElementById('doc-forecaster').textContent = currentData.nama_prakirawan || '-';
+            document.getElementById('doc-issued').textContent = currentData.issued || '-';
+            document.getElementById('doc-valid-from').textContent = currentData.valid_from || '-';
+            document.getElementById('doc-valid-to').textContent = currentData.valid_to || '-';
+
+            if (allData.length > 0) {
+                const waves = allData.map(d => Number(d.wave_height) || 0);
+                const minW = Math.min(...waves).toFixed(1);
+                const maxW = Math.max(...waves).toFixed(1);
+                const maxWind = Math.max(...allData.map(d => Number(d.wind_speed) || 0));
+                const maxGust = Math.max(...allData.map(d => Number(d.wind_gust) || 0));
+                const domWind = getDominantValue(allData.map(d => d.wind_from));
+                const domWeather = getDominantValue(allData.map(d => d.weather));
+                const maxCurr = Math.max(...allData.map(d => Number(d.current_speed) || 0)).toFixed(2);
+                const domCurr = getDominantValue(allData.map(d => d.current_to));
+
+                document.getElementById('doc-exec-summary').innerHTML =
+                    `Prakiraan cuaca maritim wilayah <strong>${currentData.name || '-'} (${currentData.code || '-'})</strong> ` +
+                    `berlaku mulai <strong>${currentData.valid_from}</strong> sampai dengan <strong>${currentData.valid_to}</strong> ` +
+                    `menunjukkan kondisi cuaca dominan <strong>${domWeather}</strong>. Angin permukaan dominan bertiup dari arah <strong>${domWind}</strong> ` +
+                    `dengan kecepatan rata-rata maksimum <strong>${maxWind} knot</strong> dan hembusan (gust) mencapai <strong>${maxGust} knot</strong>. ` +
+                    `Tinggi gelombang signifikan berkisar antara <strong>${minW} – ${maxW} meter</strong> dengan arus permukaan maksimum <strong>${maxCurr} m/s</strong> dominan menuju arah <strong>${domCurr}</strong>.`;
+            }
+
+            const buildRows = (arr) => arr.map(r => `
+                <tr>
+                    <td class="font-mono whitespace-nowrap">${r.time || '-'}</td>
+                    <td>${r.weather || '-'}</td>
+                    <td class="text-center">${r.temp_avg}</td>
+                    <td class="text-center">${r.rh_avg}</td>
+                    <td>${r.wind_from} (${r.wind_speed} / Gust ${r.wind_gust} kt)</td>
+                    <td class="text-center font-semibold">${Number(r.wave_height).toFixed(1)} m (${r.wave_cat})</td>
+                    <td>${r.current_to} (${Number(r.current_speed).toFixed(2)} m/s)</td>
+                </tr>
+            `).join('');
+
+            document.getElementById('doc-table-day1').innerHTML = buildRows(d1);
+            document.getElementById('doc-table-day24').innerHTML = buildRows(d24);
+
+            const cityMatch = (currentData.alamat_stasiun || '').match(/Kota\s+([A-Za-z]+)/i);
+            const city = cityMatch ? cityMatch[1] : 'Bitung';
+            document.getElementById('doc-sign-place-date').textContent = `${city}, ${formatIndoDateFromUTC(currentData.issued)}`;
+            document.getElementById('doc-sign-name').textContent = currentData.nama_prakirawan || '-';
+            document.getElementById('doc-sign-station').textContent = currentData.nama_stasiun || '-';
+        }
+
+        // =========================================================
+        // MODAL & EXPORT FILE GENERATORS
+        // =========================================================
+        function openExportStudio(mode = 'infographic') {
+            renderInfographicTemplate();
+            renderOfficialPDFPreviewTemplate();
+            document.getElementById('export-studio-modal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+            switchStudioMode(mode);
+        }
+
+        function closeExportStudio() {
+            document.getElementById('export-studio-modal').classList.add('hidden');
+            document.body.style.overflow = '';
+        }
+
+        function switchStudioMode(mode) {
+            const vIg = document.getElementById('studio-view-infographic');
+            const vPdf = document.getElementById('studio-view-pdf');
+            const tIg = document.getElementById('studio-tab-infographic');
+            const tPdf = document.getElementById('studio-tab-pdf');
+            const bPng = document.getElementById('btn-download-png');
+            const bPdf = document.getElementById('btn-download-pdf');
+
+            if (mode === 'infographic') {
+                vIg.classList.remove('hidden');
+                vPdf.classList.add('hidden');
+                bPng.classList.remove('hidden');
+                bPdf.classList.add('hidden');
+                tIg.className = 'px-4 py-1.5 text-xs font-mono font-bold uppercase bg-white text-ink-950';
+                tPdf.className = 'px-4 py-1.5 text-xs font-mono uppercase text-slate-400 hover:text-white';
+            } else {
+                vIg.classList.add('hidden');
+                vPdf.classList.remove('hidden');
+                bPng.classList.add('hidden');
+                bPdf.classList.remove('hidden');
+                tPdf.className = 'px-4 py-1.5 text-xs font-mono font-bold uppercase bg-amber-400 text-ink-950';
+                tIg.className = 'px-4 py-1.5 text-xs font-mono uppercase text-slate-400 hover:text-white';
+            }
+        }
+
+        async function downloadInfographicPNG() {
+            const btn = document.getElementById('btn-download-png');
+            const orig = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'MERENDER PNG...';
+
+            try {
+                const target = document.getElementById('infographic-capture-target');
+                const canvas = await html2canvas(target, {
+                    scale: 2.5,
+                    useCORS: true,
+                    backgroundColor: '#F6F5F0',
+                    logging: false
+                });
+                const safeCode = (currentData.code || 'MARITIM').replace(/[^a-zA-Z0-9._-]/g, '_');
+                const link = document.createElement('a');
+                link.download = `Poster_Cuaca_Maritim_${safeCode}.png`;
+                link.href = canvas.toDataURL('image/png', 1.0);
+                link.click();
+                showToast('PNG SELESAI', `Poster_Cuaca_Maritim_${safeCode}.png berhasil diunduh.`, 'success');
+            } catch (err) {
+                showToast('GAGAL EKSPOR PNG', err.message || 'Kesalahan render canvas.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = orig;
+            }
+        }
+
+        function downloadOfficialPDF() {
+            const btn = document.getElementById('btn-download-pdf');
+            const orig = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'MENYUSUN PDF...';
+
+            setTimeout(() => {
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                    const pw = doc.internal.pageSize.getWidth();
+                    const ph = doc.internal.pageSize.getHeight();
+                    const mx = 14;
+
+                    // Kop Naskah Dinas
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(9);
+                    doc.setTextColor(0, 0, 0);
+                    doc.text('BADAN METEOROLOGI, KLIMATOLOGI, DAN GEOFISIKA', pw / 2, 14, { align: 'center' });
+
+                    doc.setFont('times', 'bold');
+                    doc.setFontSize(12.5);
+                    doc.text((currentData.nama_stasiun || 'STASIUN METEOROLOGI MARITIM').toUpperCase(), pw / 2, 19.5, { align: 'center' });
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(8);
+                    doc.text(currentData.alamat_stasiun || '-', pw / 2, 24, { align: 'center' });
+                    doc.text(`${currentData.telp_stasiun || '-'}  |  Pos-el: ${currentData.email_stasiun || '-'}`, pw / 2, 28, { align: 'center' });
+
+                    doc.setDrawColor(0, 0, 0);
+                    doc.setLineWidth(0.7);
+                    doc.line(mx, 30.8, pw - mx, 30.8);
+                    doc.setLineWidth(0.25);
+                    doc.line(mx, 31.8, pw - mx, 31.8);
+
+                    doc.setFont('times', 'bold');
+                    doc.setFontSize(11.5);
+                    doc.text('BULETIN PRAKIRAAN CUACA WILAYAH PERAIRAN', pw / 2, 38, { align: 'center' });
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(8.8);
+                    doc.text(`Nomor: ${currentData.no_surat || '-'}`, pw / 2, 42.5, { align: 'center' });
+
+                    // Kotak Identitas
+                    doc.setLineWidth(0.3);
+                    doc.rect(mx, 46, pw - mx * 2, 19);
+
+                    doc.setFontSize(8.3);
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Wilayah Perairan', mx + 3, 51);
+                    doc.text('Kode Wilayah', mx + 3, 56);
+                    doc.text('Prakirawan', mx + 3, 61);
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.text(`: ${currentData.name || '-'}`, mx + 32, 51);
+                    doc.text(`: ${currentData.code || '-'}`, mx + 32, 56);
+                    doc.text(`: ${currentData.nama_prakirawan || '-'}`, mx + 32, 61);
+
+                    const rx = pw / 2 + 3;
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Dikeluarkan', rx, 51);
+                    doc.text('Mulai Berlaku', rx, 56);
+                    doc.text('Berakhir', rx, 61);
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.text(`: ${currentData.issued || '-'}`, rx + 25, 51);
+                    doc.text(`: ${currentData.valid_from || '-'}`, rx + 25, 56);
+                    doc.text(`: ${currentData.valid_to || '-'}`, rx + 25, 61);
+
+                    const d1 = Array.isArray(currentData.forecast_day1) ? currentData.forecast_day1 : [];
+                    const d24 = Array.isArray(currentData['forecast_day2-4']) ? currentData['forecast_day2-4'] : [];
+                    const allData = [...d1, ...d24];
+
+                    let y = 71;
+                    if (allData.length > 0) {
+                        const waves = allData.map(d => Number(d.wave_height) || 0);
+                        const minW = Math.min(...waves).toFixed(1);
+                        const maxW = Math.max(...waves).toFixed(1);
+                        const maxWind = Math.max(...allData.map(d => Number(d.wind_speed) || 0));
+                        const maxGust = Math.max(...allData.map(d => Number(d.wind_gust) || 0));
+                        const domWind = getDominantValue(allData.map(d => d.wind_from));
+                        const domWeather = getDominantValue(allData.map(d => d.weather));
+                        const maxCurr = Math.max(...allData.map(d => Number(d.current_speed) || 0)).toFixed(2);
+                        const domCurr = getDominantValue(allData.map(d => d.current_to));
+
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(8.8);
+                        doc.text('I. IKHTISAR KONDISI SINOPTIK & GELOMBANG', mx, y);
+                        y += 4.2;
+
+                        doc.setFont('helvetica', 'normal');
+                        doc.setFontSize(8.2);
+                        const txt = `Kondisi cuaca wilayah ${currentData.name || '-'} (${currentData.code || '-'}) didominasi ${domWeather}. Angin bertiup dari ${domWind} dengan kecepatan rata-rata maksimum ${maxWind} knot dan gust hingga ${maxGust} knot. Tinggi gelombang signifikan ${minW} - ${maxW} m, kecepatan arus maksimum ${maxCurr} m/s dominan menuju ${domCurr}. Klasifikasi Gelombang: Tenang (0.1-0.5 m), Rendah (0.5-1.25 m), Sedang (1.25-2.50 m), Tinggi (2.50-4.0 m).`;
+                        const lines = doc.splitTextToSize(txt, pw - mx * 2);
+                        doc.text(lines, mx, y);
+                        y += lines.length * 3.8 + 3;
+                    }
+
+                    const mapRows = (arr) => arr.map(r => [
+                        r.time || '-',
+                        r.weather || '-',
+                        `${r.temp_avg} °C`,
+                        `${r.rh_avg} %`,
+                        `${r.wind_from} (${r.wind_speed}/${r.wind_gust} kt)`,
+                        `${Number(r.wave_height).toFixed(1)} m (${r.wave_cat})`,
+                        `${r.current_to} (${Number(r.current_speed).toFixed(2)} m/s)`
+                    ]);
+
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(8.8);
+                    doc.text('II. TABEL PRAKIRAAN HARI PERTAMA (INTERVAL 1 JAM)', mx, y);
+
+                    doc.autoTable({
+                        startY: y + 2,
+                        margin: { left: mx, right: mx },
+                        head: [['Waktu (UTC)', 'Cuaca', 'Suhu', 'RH', 'Angin (Kec/Gust)', 'Gelombang', 'Arus Laut']],
+                        body: mapRows(d1),
+                        theme: 'grid',
+                        styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 1.6, textColor: [0, 0, 0], lineColor: [30, 30, 30], lineWidth: 0.2 },
+                        headStyles: { fillColor: [238, 238, 238], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center' },
+                        columnStyles: {
+                            0: { cellWidth: 32 },
+                            1: { cellWidth: 26 },
+                            2: { cellWidth: 13, halign: 'center' },
+                            3: { cellWidth: 13, halign: 'center' },
+                            4: { cellWidth: 37 },
+                            5: { cellWidth: 28, halign: 'center' },
+                            6: { cellWidth: 33 }
+                        },
+                        rowPageBreak: 'avoid'
+                    });
+
+                    let y2 = doc.lastAutoTable.finalY + 7;
+                    if (y2 > ph - 35) {
+                        doc.addPage();
+                        y2 = 18;
+                    }
+
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(8.8);
+                    doc.text('III. TABEL PRAKIRAAN HARI KE-2 S/D KE-4 (INTERVAL 3 JAM)', mx, y2);
+
+                    doc.autoTable({
+                        startY: y2 + 2,
+                        margin: { left: mx, right: mx },
+                        head: [['Waktu (UTC)', 'Cuaca', 'Suhu', 'RH', 'Angin (Kec/Gust)', 'Gelombang', 'Arus Laut']],
+                        body: mapRows(d24),
+                        theme: 'grid',
+                        styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 1.6, textColor: [0, 0, 0], lineColor: [30, 30, 30], lineWidth: 0.2 },
+                        headStyles: { fillColor: [238, 238, 238], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center' },
+                        columnStyles: {
+                            0: { cellWidth: 32 },
+                            1: { cellWidth: 26 },
+                            2: { cellWidth: 13, halign: 'center' },
+                            3: { cellWidth: 13, halign: 'center' },
+                            4: { cellWidth: 37 },
+                            5: { cellWidth: 28, halign: 'center' },
+                            6: { cellWidth: 33 }
+                        },
+                        rowPageBreak: 'avoid'
+                    });
+
+                    let sy = doc.lastAutoTable.finalY + 10;
+                    if (sy > ph - 40) {
+                        doc.addPage();
+                        sy = 25;
+                    }
+
+                    const cityMatch = (currentData.alamat_stasiun || '').match(/Kota\s+([A-Za-z]+)/i);
+                    const city = cityMatch ? cityMatch[1] : 'Bitung';
+                    const sx = pw - mx - 35;
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(8.5);
+                    doc.text(`${city}, ${formatIndoDateFromUTC(currentData.issued)}`, sx, sy, { align: 'center' });
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Prakirawan Cuaca Maritim,', sx, sy + 4.5, { align: 'center' });
+                    doc.text(currentData.nama_prakirawan || '-', sx, sy + 23, { align: 'center' });
+                    const nw = doc.getTextWidth(currentData.nama_prakirawan || '-');
+                    doc.line(sx - nw / 2, sy + 23.8, sx + nw / 2, sy + 23.8);
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(7.5);
+                    doc.text(currentData.nama_stasiun || '-', sx, sy + 27.8, { align: 'center' });
+
+                    const pages = doc.internal.getNumberOfPages();
+                    for (let i = 1; i <= pages; i++) {
+                        doc.setPage(i);
+                        doc.setFont('helvetica', 'normal');
+                        doc.setFontSize(7.2);
+                        doc.setTextColor(90, 90, 90);
+                        doc.text(`Dokumen Prakiraan Cuaca Maritim ${currentData.code || ''} — ${currentData.no_surat || ''} | Halaman ${i} / ${pages}`, pw / 2, ph - 8, { align: 'center' });
+                    }
+
+                    const safeCode = (currentData.code || 'MARITIM').replace(/[^a-zA-Z0-9._-]/g, '_');
+                    doc.save(`Buletin_Dinas_Maritim_${safeCode}.pdf`);
+                    showToast('PDF SELESAI', `Buletin_Dinas_Maritim_${safeCode}.pdf (${pages} halaman A4) diunduh.`, 'success');
+                } catch (err) {
+                    showToast('GAGAL EKSPOR PDF', err.message || 'Kesalahan penyusunan dokumen.', 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = orig;
+                }
+            }, 60);
+        }
+
+        function renderPeriodDependentViews() {
+            const dataset = getActiveForecastArray();
+            const mapLbl = {
+                day1: `JENDELA AKTIF: HARI I • INTERVAL 1 JAM (${dataset.length} TITIK WAKTU)`,
+                day2_4: `JENDELA AKTIF: HARI II–IV • INTERVAL 3 JAM (${dataset.length} TITIK WAKTU)`,
+                all: `JENDELA AKTIF: GABUNGAN SELURUH PERIODE (${dataset.length} TITIK WAKTU)`
+            };
+            document.getElementById('active-period-label').textContent = mapLbl[activeTab] || '';
+
+            renderKPIs(dataset);
+            renderMeteogram(dataset);
+            renderCharts(dataset);
+            populateWeatherFilterOptions(dataset);
+            renderTable();
+        }
+
+        function renderAllDashboard() {
+            renderMetadata();
+            switchPeriodTab(activeTab);
+            renderInfographicTemplate();
+            renderOfficialPDFPreviewTemplate();
+        }
+
+        function toggleTheme() {
+            const htmlEl = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            htmlEl.classList.toggle('dark');
+            icon.className = htmlEl.classList.contains('dark') ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon';
+            renderCharts(getActiveForecastArray());
+        }
+
+        // Keyboard Shortcuts: Ctrl+Enter untuk Apply JSON, Esc untuk menutup Studio
+        document.addEventListener('keydown', function(e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                if (document.activeElement && document.activeElement.id === 'json-input') {
+                    e.preventDefault();
+                    applyJSONData(true);
+                }
+            } else if (e.key === 'Escape') {
+                const modal = document.getElementById('export-studio-modal');
+                if (modal && !modal.classList.contains('hidden')) {
+                    closeExportStudio();
+                }
+            }
+        });
+
+        window.onload = function() {
+            const jsonInput = document.getElementById('json-input');
+            jsonInput.value = JSON.stringify(DEFAULT_MARITIME_DATA, null, 2);
+            validateJSONLive();
+            renderAllDashboard();
+        };
+    </script>
+</body>
+</html>
